@@ -16,6 +16,7 @@ R4 to switch between the screen in space and Steady (or off, on glasses without 
 
 In Desktop Mode there is no gamescope socket, so this service does nothing and the desktop app has the glasses.
 """
+import hashlib
 import json
 import math
 import os
@@ -129,14 +130,25 @@ def save_settings(s):
         json.dump(s, f)
 
 
+def effect_name(data):
+    """The effect's file name in EFFECT_DIR, with its contents' hash (0.7.22). gamescope keeps running the effect it
+    compiled while the path it was given stays the same: it compiles again only for a new path, or after a frame drawn
+    with no effect (gamescope's rendervulkan.cpp and reshade_effect_manager.cpp). It also keeps the effect on when Pocket
+    XR's connection closes. So with 0.7.21 a tester's Deck went on running 0.7.20's effect after the update, with no
+    Picture brightness in it (Pierre Zammit, 28 Nov 2026). A new effect now always has a new path."""
+    return "PocketXR-%s.fx" % hashlib.sha256(data).hexdigest()[:12]
+
+
 def install_effect(log):
-    """Our effect where gamescope looks for effects (copied each start, so an update brings the new one)."""
+    """Our effect where gamescope looks for effects (copied each start, so an update brings the new one), under the
+    name effect_name() gives; earlier copies are removed. Returns the name, or EFFECT if it could not be copied."""
     src = os.path.join(os.path.dirname(__file__), "reshade", EFFECT)
-    os.makedirs(EFFECT_DIR, exist_ok=True)
-    dst = os.path.join(EFFECT_DIR, EFFECT)
     try:
         with open(src, "rb") as a:
             new = a.read()
+        name = effect_name(new)
+        os.makedirs(EFFECT_DIR, exist_ok=True)
+        dst = os.path.join(EFFECT_DIR, name)
         try:
             with open(dst, "rb") as b:
                 same = b.read() == new
@@ -144,9 +156,17 @@ def install_effect(log):
             same = False
         if not same:
             shutil.copyfile(src, dst)
-            log(f"gaming: effect installed in {EFFECT_DIR}")
+            log(f"gaming: effect installed in {EFFECT_DIR} as {name}")
+        for old in os.listdir(EFFECT_DIR):
+            if old != name and (old == EFFECT or (old.startswith("PocketXR-") and old.endswith(".fx"))):
+                try:
+                    os.remove(os.path.join(EFFECT_DIR, old))
+                except OSError:
+                    pass
+        return name
     except OSError as e:
         log(f"gaming: could not install the effect ({e})")
+        return EFFECT
 
 
 class Gaming:
@@ -235,14 +255,16 @@ class Gaming:
                                                "is the picture as it is."),
             # The XBX glasses' own buttons, each with a job (0.7.21): None hides them (other glasses don't report)
             "glasses_button_jobs": self._button_jobs_shown(),
-            "glasses_button_labels": {b: i18n.tr("Glasses button {n}", n=b) for b in BUTTON_JOBS_DEFAULT},
+            # 0.7.22: which is which, from a tester's A01+ (Pierre Zammit, 28 Nov 2026: "Button 1 is the Menu button. 2
+            # is the + button, and 3 is the - one")
+            "glasses_button_labels": {"1": i18n.tr("Menu button"), "2": i18n.tr("+ button"), "3": i18n.tr("− button")},
             "glasses_button_options": [{"job": "brighter", "label": i18n.tr("Brighter")},
                                        {"job": "dimmer", "label": i18n.tr("Dimmer")},
                                        {"job": "recentre", "label": i18n.tr("Recentre")},
                                        {"job": "switch_view", "label": i18n.tr("Switch view")},
                                        {"job": "nothing", "label": i18n.tr("Nothing")}],
-            "glasses_buttons_jobs_line": i18n.tr("What the buttons on your glasses do while Pocket XR has them. Not sure "
-                                                 "which is which? Press one and see. New: say how it works for you."),
+            "glasses_buttons_jobs_line": i18n.tr("What the buttons on your glasses do while Pocket XR has them. New: say "
+                                                 "how it works for you."),
             "taps": bool(self.settings.get("taps", False)),
             "tap_sensitivity": self.taps.sensitivity,
             "tap_sensitivity_range": list(taps.SENSITIVITY),
@@ -851,8 +873,10 @@ class Gaming:
         except OSError as e:
             self.log(f"gaming: gamescope's reshade interface is not available ({e})")
             return
-        install_effect(self.log)
-        r.set_effect(EFFECT)
+        r.set_effect(install_effect(self.log))
+        # gamescope keeps an effect on after the connection that turned it on has closed (an earlier Pocket XR, before
+        # an update or a restart): off, so it matches effect_on below; turning it on again loads this one.
+        r.disable()
         r.set_floats("pxr_quat", (0.0, 0.0, 0.0, 1.0))
         self.space_on = False
         self._send_mode(r)
@@ -887,7 +911,7 @@ class Gaming:
             self.reader = imu.ImuReader(self._report, log=self.log)
         elif g.imu == "air":
             self.reader = hidimu.AirReader(self._report, g.product, log=self.log, record_path=RAW_IMU,
-                                           on_button=self._glasses_button)
+                                           on_button=self._glasses_button, on_button_report=self.taps.button)
             self.reader.released = self.buttons_released  # still let go, when the glasses come back after a reset
         elif g.imu == "viture" and g.viture_tracking_default():
             self.reader = hidimu.VitureReader(self._report, g.product, log=self.log)

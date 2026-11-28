@@ -68,6 +68,10 @@ MCU_P_BUTTON = 0x6C05
 # from physical buttons 1, 2 and 3. What the actions mean is not known; one press is the burst from one button, so a
 # button's reports closer together than this count once (AirReader.on_button).
 BUTTON_PRESS_GAP_S = 0.3
+# 0.7.22: in their logs each press came as actions 16, 17 and 1, in that order, 127 presses out of 127. Three quick
+# presses about 250 ms apart counted as one with the gap above, so action 16 starts a press by itself now. The gap is
+# kept for any other action, in case other glasses send different ones.
+BUTTON_ACTION_DOWN = 16
 BUTTON_BRIGHTNESS_UP = 0x06
 BUTTON_BRIGHTNESS_DOWN = 0x07
 BRIGHTNESS_MAX = 7
@@ -339,11 +343,14 @@ class AirReader(_HidReader):
     LOGGED_PER_NODE = 12  # raw reports logged per node per try
     RECORD_S = 5.0          # every report in full, this long after the samples start (record_path)
 
-    def __init__(self, on_report, pid, log=print, nodes=None, opener=None, record_path=None, on_button=None, clock=None):
+    def __init__(self, on_report, pid, log=print, nodes=None, opener=None, record_path=None, on_button=None, clock=None,
+                 on_button_report=None):
         super().__init__(on_report, log)
         self.pid = pid
         # 0.7.21: told the physical button (1, 2, 3) once a press, from the heartbeat's thread (BUTTON_PRESS_GAP_S)
         self.on_button = on_button
+        # 0.7.22: told of every button report, any action (taps.Taps.button: the press jolts the frame like a tap)
+        self.on_button_report = on_button_report
         self._clock = clock or time.monotonic
         self._button_last = {}
         self.record_path = record_path  # a file for RECORD_S of raw reports, made once per reader
@@ -516,10 +523,15 @@ class AirReader(_HidReader):
         elif msg == MCU_P_BUTTON and len(data) >= 9:
             phys, action, value = data[0], data[4], data[8]
             self.log(f"imu: glasses button {phys}, action {action}, value {value}")
+            if self.on_button_report:
+                try:
+                    self.on_button_report()
+                except Exception as e:  # noqa: BLE001 - must not stop the heartbeat
+                    self.log(f"imu: glasses button {phys}: telling the taps failed ({e})")
             now = self._clock()
             last = self._button_last.get(phys)
             self._button_last[phys] = now
-            if self.on_button and (last is None or now - last > BUTTON_PRESS_GAP_S):
+            if self.on_button and (action == BUTTON_ACTION_DOWN or last is None or now - last > BUTTON_PRESS_GAP_S):
                 try:
                     self.on_button(phys)
                 except Exception as e:  # noqa: BLE001 - a job going wrong must not stop the heartbeat

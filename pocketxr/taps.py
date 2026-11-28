@@ -28,6 +28,11 @@ taps were about 320 ms apart. Putting the glasses on gave two sharp jolts 134 ms
 close together for a run. Once
 RUN_END_S passes without another, a run of two or three is reported. One tap, or four and more, does nothing.
 
+Pressing the XBX glasses' buttons jolts the frame like a tap, twice a press: once going down and once coming back up
+about 180 ms later. With 0.7.21 a tester's three quick presses of one button were taken as three taps and switched the
+view (Pierre Zammit, 28 Nov 2026). So the glasses' button reports come here too (button()), and a run with a tap
+within BUTTON_GUARD_S of one does nothing.
+
 Every jolt goes to the log (on_log) with its peak, how long it lasted, the quiet before it, the head's turn, the gap
 to the last tap and whether it counted (and why not), at most LOG_MAX lines a minute, so a missed tap shows up.
 Not yet tried with these values on glasses; the Quick Access switch is off at first.
@@ -51,6 +56,7 @@ AVG_S = 0.03
 TURN_AVG_S = 0.15
 SENSITIVITY = (25, 300)  # Tap sensitivity's range, percent; 100 is the values above
 LOG_MAX = 120         # jolt lines a minute
+BUTTON_GUARD_S = 0.4  # a tap this close to a report of the glasses' buttons, before or after, was the press
 
 
 class Taps:
@@ -62,7 +68,17 @@ class Taps:
         self.on_log = on_log
         self.set_sensitivity(100)
         self.logged = []  # times of the jolt lines, for LOG_MAX
+        self.buttons = []  # when the glasses' buttons reported, on the motion reports' clock (button())
         self.reset()
+
+    def button(self):
+        """A report from the glasses' buttons (any action), from another thread: taps next to it were the press."""
+        t = self.last_t
+        if t is not None:
+            self.buttons = [b for b in self.buttons if t - b < 5.0] + [t]
+
+    def _near_button(self, taps):
+        return any(taps[0] - BUTTON_GUARD_S <= b <= taps[-1] + BUTTON_GUARD_S for b in self.buttons)
 
     def set_sensitivity(self, percent):
         """Tap sensitivity, percent (SENSITIVITY): above 100 softer and less sudden jolts count (the jolt and jump a
@@ -135,8 +151,12 @@ class Taps:
                 self._judge(j, (j["under"] or t) - j["start"])
         if self.taps and self.jolt is None and t - self.taps[-1] > RUN_END_S:
             n = len(self.taps)
+            near = self._near_button(self.taps)
             self.taps = []
-            if n in (2, 3):
+            if near:
+                if self.on_log:
+                    self._log(t, f"taps: a run of {n} ended next to a press of the glasses' buttons: the press, not taps")
+            elif n in (2, 3):
                 self.on_taps(n)
             elif self.on_log:
                 self._log(t, f"taps: a run of {n} ended: only two or three do something")
