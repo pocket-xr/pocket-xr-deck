@@ -1,5 +1,20 @@
 # Changes
 
+## 0.7.22 (28 Nov 2026)
+
+From Pierre Zammit's log of 0.7.21 on their XBX A01+.
+
+- **Picture brightness works after an update.** gamescope keeps running the effect it already loaded until it is
+  given a new file or turned off, and it stays on when Pocket XR restarts. So after updating to 0.7.21 their Deck
+  went on running 0.7.20's effect, which has no dimming in it. Each version of the effect now gets its own file
+  name, and Pocket XR turns the old effect off when it starts. Checked against gamescope's source and by tests; not
+  yet tried on a Deck.
+- **Pressing the glasses' buttons no longer counts as taps.** Each press jolts the frame twice, like a tap, and
+  three quick presses of − switched the view off. Taps within 0.4 s of a button press now do nothing.
+- **Quick presses each count.** Three presses about a quarter of a second apart did one step. Each press now counts.
+- **The buttons are named** Menu, + and − in Quick Access, as on the A01+, in place of numbers. By default Menu
+  recentres, + makes the picture brighter and − dimmer.
+
 ## 0.7.21 (28 Nov 2026)
 
 From Pierre Zammit's question on 0.7.20 ("If you ever think of a way to make the buttons usable") and their log.

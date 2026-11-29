@@ -5,7 +5,7 @@ set -euo pipefail
 systemctl --user disable --now pocket-xr-gaming.service >/dev/null 2>&1 || true
 systemctl --user disable --now pocket-xr-host.service >/dev/null 2>&1 || true
 rm -f "$HOME/.config/systemd/user/pocket-xr-gaming.service" "$HOME/.config/systemd/user/pocket-xr-host.service" \
-      "$HOME/.local/share/gamescope/reshade/Shaders/PocketXR.fx"
+      "$HOME/.local/share/gamescope/reshade/Shaders/PocketXR.fx" "$HOME"/.local/share/gamescope/reshade/Shaders/PocketXR-*.fx
 systemctl --user daemon-reload >/dev/null 2>&1 || true
 # GNOME's keyboard shortcuts the installer added (pocket-xr-N), leaving any others as they are.
 KEYS=org.gnome.settings-daemon.plugins.media-keys
