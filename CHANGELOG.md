@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.23 (30 Nov 2026)
+
+- **PC screens can show the Deck's own screen.** With Pocket XR 1.6.51 on the phone, a PC screen set to Screen
+  "Its own" now streams the Deck's real screen in Desktop Mode (KDE Plasma on Wayland), letterboxed in black, instead
+  of adding a new one beside it. Its scale and place are left alone. A client that asks for no new screen, such as
+  plain Moonlight, now gets the Deck's own screen too, as it would from Apollo. Tried on a Steam Deck with the Flip 7:
+  picture, pointer, clicks and sound.
+
 ## 0.7.22 (28 Nov 2026)
 
 From Pierre Zammit's log of 0.7.21 on their XBX A01+.
