@@ -12,7 +12,8 @@
 //
 // Usage: pxr-host-video --width W --height H --fps F --kbps K --codec h264|hevc --port P --packet-size N
 //                       --min-fec M [--name NAME] [--description TEXT] [--seconds S]
-//                       [--own [--output NAME]]   (the computer's own screen instead of a new one)
+//                       [--own [--output NAME] [--x11]]   (the computer's own screen instead of a new one; read
+//                       from X11 with --x11, or when there is no Wayland display: 0.7.24)
 //        pxr-host-video --probe      (prints "codecs h264 hevc ..." for the encoders that open here)
 // stdin: "idr" (a key frame next), "quit". stdout: one line per event ("output ...", "client ...", "stats ...",
 // "error ..."). GPLv3.
@@ -51,6 +52,15 @@
 #include <libavutil/opt.h>
 
 #include "rs.h"
+
+// Last: Xlib's macros (None, Bool, Status) would clash with the headers above. Types only; the calls are dlopen'd.
+#include <dlfcn.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
+#include <X11/Xlib.h>
+#include <X11/extensions/XShm.h>
+#include <X11/extensions/Xfixes.h>
+#include <X11/extensions/Xrandr.h>
 
 // ---- settings ----
 
@@ -411,6 +421,264 @@ static void capture_stop(void) {
     }
     pw_thread_loop_unlock(pw_loop);
     pw_thread_loop_stop(pw_loop);
+}
+
+// ---- the picture from X11 (0.7.24, the computer's own screen only) ----
+//
+// Forward_Compute001 on Reddit (30 Nov 2026) asked for X11: KWin's screencast exists only on Wayland. On an X11
+// desktop (any, Plasma's or not) the own screen is read from the X server through shared memory (XShm), as Sunshine's
+// X11 capture does, with the pointer drawn in from XFixes. Xlib is loaded at run time, so this program still starts
+// where there is no X11. New screens stay Wayland only: X11 cannot make a real one.
+
+static int X11 = 0;
+static Display *xd;
+static Window xroot;
+static int xx, xy, xw, xh;
+static char xname[64] = "X11";
+static XShmSegmentInfo xshm;
+static XImage *ximg;
+
+static struct {
+    Display *(*OpenDisplay)(const char *);
+    int (*DefaultScreen_)(Display *);
+    Window (*RootWindow_)(Display *, int);
+    int (*DisplayWidth_)(Display *, int);
+    int (*DisplayHeight_)(Display *, int);
+    Visual *(*DefaultVisual_)(Display *, int);
+    int (*DefaultDepth_)(Display *, int);
+    int (*Sync)(Display *, Bool);
+    int (*Free)(void *);
+    char *(*GetAtomName)(Display *, Atom);
+    XErrorHandler (*SetErrorHandler)(XErrorHandler);
+    Status (*InitThreads)(void);
+    Bool (*ShmQueryExtension)(Display *);
+    XImage *(*ShmCreateImage)(Display *, Visual *, unsigned int, int, char *, XShmSegmentInfo *, unsigned int, unsigned int);
+    Bool (*ShmAttach)(Display *, XShmSegmentInfo *);
+    Bool (*ShmDetach)(Display *, XShmSegmentInfo *);
+    Bool (*ShmGetImage)(Display *, Drawable, XImage *, int, int, unsigned long);
+    XFixesCursorImage *(*GetCursorImage)(Display *);
+    XRRMonitorInfo *(*GetMonitors)(Display *, Window, Bool, int *);
+    void (*FreeMonitors)(XRRMonitorInfo *);
+} X;
+
+static int x_errors;
+static int x_error(Display *d, XErrorEvent *e) {
+    (void)d;
+    (void)e;
+    x_errors++;
+    return 0;
+}
+
+#define XSYM(lib, field, name) (X.field = dlsym(lib, name)) != NULL
+
+static int x11_load(char *why, size_t n) {
+    void *x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_GLOBAL), *xext = dlopen("libXext.so.6", RTLD_NOW);
+    void *xfixes = dlopen("libXfixes.so.3", RTLD_NOW), *xrandr = dlopen("libXrandr.so.2", RTLD_NOW);
+    if (!x11 || !xext) {
+        snprintf(why, n, "libX11 or libXext missing");
+        return -1;
+    }
+    if (!(XSYM(x11, OpenDisplay, "XOpenDisplay") && XSYM(x11, DefaultScreen_, "XDefaultScreen") &&
+          XSYM(x11, RootWindow_, "XRootWindow") && XSYM(x11, DisplayWidth_, "XDisplayWidth") &&
+          XSYM(x11, DisplayHeight_, "XDisplayHeight") && XSYM(x11, DefaultVisual_, "XDefaultVisual") &&
+          XSYM(x11, DefaultDepth_, "XDefaultDepth") && XSYM(x11, Sync, "XSync") && XSYM(x11, Free, "XFree") &&
+          XSYM(x11, GetAtomName, "XGetAtomName") && XSYM(x11, SetErrorHandler, "XSetErrorHandler") &&
+          XSYM(x11, InitThreads, "XInitThreads") && XSYM(xext, ShmQueryExtension, "XShmQueryExtension") &&
+          XSYM(xext, ShmCreateImage, "XShmCreateImage") && XSYM(xext, ShmAttach, "XShmAttach") &&
+          XSYM(xext, ShmDetach, "XShmDetach") && XSYM(xext, ShmGetImage, "XShmGetImage"))) {
+        snprintf(why, n, "Xlib without the calls needed");
+        return -1;
+    }
+    if (xfixes) X.GetCursorImage = dlsym(xfixes, "XFixesGetCursorImage");
+    if (xrandr) {
+        X.GetMonitors = dlsym(xrandr, "XRRGetMonitors");
+        X.FreeMonitors = dlsym(xrandr, "XRRFreeMonitors");
+    }
+    return 0;
+}
+
+// The monitor streamed: the one named [OUTPUT_NAME], else the primary one, else the first; the whole X screen with no
+// RandR. Sets xx, xy, xw, xh and xname.
+static void x11_pick(void) {
+    int s = X.DefaultScreen_(xd);
+    xx = xy = 0;
+    xw = X.DisplayWidth_(xd, s);
+    xh = X.DisplayHeight_(xd, s);
+    snprintf(xname, sizeof(xname), "X11");
+    if (!X.GetMonitors) return;
+    int n = 0;
+    XRRMonitorInfo *m = X.GetMonitors(xd, xroot, True, &n);
+    if (!m) return;
+    int pick = -1;
+    for (int i = 0; i < n && pick < 0; i++) {
+        char *nm = X.GetAtomName(xd, m[i].name);
+        if (nm && OUTPUT_NAME && strcmp(nm, OUTPUT_NAME) == 0) pick = i;
+        if (nm) X.Free(nm);
+    }
+    for (int i = 0; i < n && pick < 0 && !OUTPUT_NAME; i++)
+        if (m[i].primary) pick = i;
+    if (pick < 0 && !OUTPUT_NAME && n > 0) pick = 0;
+    if (pick >= 0) {
+        xx = m[pick].x;
+        xy = m[pick].y;
+        xw = m[pick].width;
+        xh = m[pick].height;
+        char *nm = X.GetAtomName(xd, m[pick].name);
+        snprintf(xname, sizeof(xname), "%s", nm ? nm : "X11");
+        if (nm) X.Free(nm);
+    } else if (OUTPUT_NAME) {
+        xw = xh = 0;  // asked for a monitor this X screen does not have
+    }
+    X.FreeMonitors(m);
+}
+
+static void x11_image_free(void) {
+    if (!ximg) return;
+    X.ShmDetach(xd, &xshm);
+    X.Sync(xd, False);
+    shmdt(xshm.shmaddr);
+    ximg->data = NULL;
+    X.Free(ximg);  // the XImage itself; its data was the shared memory
+    ximg = NULL;
+}
+
+static int x11_image(void) {
+    int s = X.DefaultScreen_(xd);
+    ximg = X.ShmCreateImage(xd, X.DefaultVisual_(xd, s), (unsigned)X.DefaultDepth_(xd, s), ZPixmap, NULL, &xshm,
+                            (unsigned)xw, (unsigned)xh);
+    if (!ximg) return -1;
+    xshm.shmid = shmget(IPC_PRIVATE, (size_t)ximg->bytes_per_line * ximg->height, IPC_CREAT | 0600);
+    if (xshm.shmid < 0) return -1;
+    xshm.shmaddr = ximg->data = shmat(xshm.shmid, NULL, 0);
+    shmctl(xshm.shmid, IPC_RMID, NULL);  // gone once both sides let go
+    if (xshm.shmaddr == (void *)-1) return -1;
+    xshm.readOnly = False;
+    if (!X.ShmAttach(xd, &xshm)) return -1;
+    X.Sync(xd, False);
+    if (ximg->bits_per_pixel != 32 || ximg->byte_order != LSBFirst) {
+        say("error the X screen is %d bits a pixel, %s first; only 32, low byte first, is read", ximg->bits_per_pixel,
+            ximg->byte_order == LSBFirst ? "low byte" : "high byte");
+        return -1;
+    }
+    return 0;
+}
+
+// The X pointer drawn into [buf] (BGRx, [w]x[h], [stride] bytes a row), the monitor at (xx, xy). XFixes gives it as
+// premultiplied ARGB in unsigned longs.
+static void x11_cursor(uint8_t *buf, int w, int h, int stride) {
+    if (!X.GetCursorImage) return;
+    XFixesCursorImage *c = X.GetCursorImage(xd);
+    if (!c) return;
+    int cx = c->x - c->xhot - xx, cy = c->y - c->yhot - xy;
+    for (int j = 0; j < c->height; j++) {
+        int y = cy + j;
+        if (y < 0 || y >= h) continue;
+        for (int i = 0; i < c->width; i++) {
+            int x = cx + i;
+            if (x < 0 || x >= w) continue;
+            uint32_t p = (uint32_t)c->pixels[j * c->width + i];
+            uint32_t a = p >> 24;
+            if (a == 0) continue;
+            uint8_t *d = buf + (size_t)y * stride + (size_t)x * 4;
+            uint32_t r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+            d[0] = (uint8_t)(b + d[0] * (255 - a) / 255);
+            d[1] = (uint8_t)(g + d[1] * (255 - a) / 255);
+            d[2] = (uint8_t)(r + d[2] * (255 - a) / 255);
+        }
+    }
+    X.Free(c);
+}
+
+static int x11_open(void) {
+    char why[128] = "";
+    if (x11_load(why, sizeof(why)) < 0) {
+        say("error no X11 to read (%s)", why);
+        return -1;
+    }
+    X.InitThreads();
+    X.SetErrorHandler(x_error);
+    xd = X.OpenDisplay(NULL);
+    if (!xd) {
+        say("error no X11 display (DISPLAY=%s)", getenv("DISPLAY") ? getenv("DISPLAY") : "");
+        return -1;
+    }
+    if (!X.ShmQueryExtension(xd)) {
+        say("error the X server has no shared memory (MIT-SHM)");
+        return -1;
+    }
+    xroot = X.RootWindow_(xd, X.DefaultScreen_(xd));
+    x11_pick();
+    if (xw <= 0 || xh <= 0) {
+        say("error no monitor named %s on this X screen", OUTPUT_NAME ? OUTPUT_NAME : "?");
+        return -1;
+    }
+    if (x11_image() < 0) {
+        say("error the X screen could not be read into shared memory");
+        return -1;
+    }
+    return 0;
+}
+
+static void *x11_thread(void *arg) {
+    (void)arg;
+    double next = now_s(), checked = now_s();
+    long long misses = 0;
+    while (!quitting) {
+        double t = now_s();
+        if (t < next) {
+            usleep((useconds_t)((next - t) * 1e6));
+            continue;
+        }
+        next += 1.0 / FPS;
+        if (next < t) next = t + 1.0 / FPS;  // behind: no catching up
+        // A monitor's size or place changed (its mode, or the layout): the image is made again.
+        if (t - checked > 2) {
+            checked = t;
+            int ox = xx, oy = xy, ow = xw, oh = xh;
+            x11_pick();
+            if (xw <= 0 || xh <= 0) {
+                say("error the monitor %s is gone", OUTPUT_NAME ? OUTPUT_NAME : "");
+                quitting = 1;
+                break;
+            }
+            if (xw != ow || xh != oh) {
+                say("capture %dx%d BGRx (was %dx%d)", xw, xh, ow, oh);
+                x11_image_free();
+                if (x11_image() < 0) {
+                    say("error the X screen could not be read into shared memory");
+                    quitting = 1;
+                    break;
+                }
+            } else if (xx != ox || xy != oy) {
+                say("capture at %d,%d", xx, xy);
+            }
+        }
+        int before = x_errors;
+        if (!X.ShmGetImage(xd, xroot, ximg, xx, xy, AllPlanes) || x_errors != before) {
+            if (misses++ % 120 == 0) say("x11: the screen could not be read (%lld times)", misses);
+            continue;
+        }
+        int w = xw, h = xh, stride = ximg->bytes_per_line;
+        pthread_mutex_lock(&frame_lock);
+        if (frame_buf == NULL || frame_w != w || frame_h != h) {
+            free(frame_buf);
+            frame_buf = malloc((size_t)w * 4 * h);
+        }
+        if (frame_buf) {
+            for (int y = 0; y < h; y++) memcpy(frame_buf + (size_t)y * w * 4, ximg->data + (size_t)y * stride, (size_t)w * 4);
+            x11_cursor(frame_buf, w, h, w * 4);
+            frame_w = w;
+            frame_h = h;
+            frame_stride = w * 4;
+            frame_format = AV_PIX_FMT_BGR0;
+            frame_seq++;
+            frame_time = now_s();
+            frames_captured++;
+            pthread_cond_signal(&frame_cond);
+        }
+        pthread_mutex_unlock(&frame_lock);
+    }
+    return NULL;
 }
 
 // ---- encoding ----
@@ -891,6 +1159,36 @@ static const char *arg(int argc, char **argv, const char *name) {
     return NULL;
 }
 
+// 0.7.24: the stream from X11: the monitor read in its own thread, then the encoder, stats and stdin as on Wayland.
+static int x11_main(void) {
+    if (x11_open() < 0) return 7;
+    // The line the Python host waits for: the monitor's name, its size and its place on the X screen.
+    say("output %s x11 own %dx%d at %d %d", xname, xw, xh, xx, xy);
+    say("capture %dx%d BGRx, up to %d fps", xw, xh, FPS);
+    double t0 = now_s();
+    pthread_t tx, te, ts, ti;
+    pthread_create(&tx, NULL, x11_thread, NULL);
+    pthread_create(&te, NULL, encoder_thread, NULL);
+    pthread_create(&ts, NULL, stats_thread, NULL);
+    pthread_create(&ti, NULL, stdin_thread, NULL);
+    pthread_detach(ti);
+    while (!quitting) {
+        if (SECONDS > 0 && now_s() - t0 > SECONDS) break;
+        usleep(200000);
+    }
+    quitting = 1;
+    pthread_cond_broadcast(&frame_cond);
+    pthread_join(tx, NULL);
+    pthread_join(te, NULL);
+    pthread_join(ts, NULL);
+    x11_image_free();
+    if (enc) avcodec_free_context(&enc);
+    if (graph) avfilter_graph_free(&graph);
+    say("ended");
+    fflush(stdout);
+    _exit(0);
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGPIPE, SIG_IGN);
@@ -913,8 +1211,10 @@ int main(int argc, char **argv) {
     if ((v = arg(argc, argv, "--name"))) NAME = v;
     if ((v = arg(argc, argv, "--description"))) DESCRIPTION = v;
     if ((v = arg(argc, argv, "--seconds"))) SECONDS = atof(v);
-    for (int i = 1; i < argc; i++)
+    for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--own") == 0) OWN = 1;
+        if (strcmp(argv[i], "--x11") == 0) X11 = 1;
+    }
     if ((v = arg(argc, argv, "--output"))) OUTPUT_NAME = v;
     if (W < 64 || H < 64 || W > 8192 || H > 8192 || FPS < 1 || FPS > 240 || PACKET_SIZE < 200 || PACKET_SIZE > 9000) {
         say("error bad settings");
@@ -952,7 +1252,23 @@ int main(int argc, char **argv) {
         return 4;
     }
 
-    struct wl_display *dpy = wl_display_connect(NULL);
+    // 0.7.24: an X11 desktop (no Wayland display, or --x11): the own screen is read from X; a new one cannot be made.
+    struct wl_display *dpy = X11 ? NULL : wl_display_connect(NULL);
+    // A user service may not be given DISPLAY: the first X server's, when its socket is there (Xlib then finds
+    // ~/.Xauthority by itself).
+    if (!dpy && !X11 && !(getenv("DISPLAY") && *getenv("DISPLAY")) && access("/tmp/.X11-unix/X0", F_OK) == 0) {
+        setenv("DISPLAY", ":0", 1);
+        say("x11: no DISPLAY given; :0 used");
+    }
+    if (!dpy && !X11 && getenv("DISPLAY") && *getenv("DISPLAY")) X11 = 1;
+    if (X11) {
+        if (!OWN) {
+            say("error new screens need KDE Plasma on Wayland; on X11 a PC screen can show this computer's own screen "
+                "(Screen, Its own)");
+            return 5;
+        }
+        return x11_main();
+    }
     if (!dpy) {
         say("error no Wayland display (is this KDE Plasma's desktop?)");
         return 5;
