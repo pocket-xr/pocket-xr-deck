@@ -12,6 +12,7 @@
 //
 // Usage: pxr-host-video --width W --height H --fps F --kbps K --codec h264|hevc --port P --packet-size N
 //                       --min-fec M [--name NAME] [--description TEXT] [--seconds S]
+//                       [--own [--output NAME]]   (the computer's own screen instead of a new one)
 //        pxr-host-video --probe      (prints "codecs h264 hevc ..." for the encoders that open here)
 // stdin: "idr" (a key frame next), "quit". stdout: one line per event ("output ...", "client ...", "stats ...",
 // "error ..."). GPLv3.
@@ -58,6 +59,10 @@ static const char *CODEC = "h264";
 static const char *NAME = "pocketxr";
 static const char *DESCRIPTION = "Pocket XR PC screen";
 static double SECONDS = 0;
+// The phone's "Its own" (no virtual display asked): stream an output that is already there, OUTPUT_NAME or the first
+// that is not one of KWin's virtual outputs.
+static int OWN = 0;
+static const char *OUTPUT_NAME = NULL;
 static const char *DEVICE = "/dev/dri/renderD128";
 
 static atomic_int quitting;
@@ -435,18 +440,34 @@ static int filters_open(int w, int h, enum AVPixelFormat fmt) {
         return -3;
     AVFilterContext *up = avfilter_graph_alloc_filter(graph, avfilter_get_by_name("hwupload"), "up");
     AVFilterContext *conv = avfilter_graph_alloc_filter(graph, avfilter_get_by_name("scale_vaapi"), "conv");
-    if (!up || !conv) return -4;
+    // --own: the computer's own screen keeps its shape inside the stream, with black bars (a virtual output is made
+    // at the stream's own size, so it needs none). The bars are added to the captured picture before it goes to the
+    // graphics card: pad_vaapi on the Deck (Mesa) left them unfilled, which decoded as green (30 Nov 2026).
+    int pw = w, ph = h;
+    if ((long)w * H < (long)h * W) pw = (int)(((long)h * W + H - 1) / H);
+    else if ((long)w * H > (long)h * W) ph = (int)(((long)w * H + W - 1) / W);
+    pw += pw & 1;
+    ph += ph & 1;
+    AVFilterContext *pad = OWN && (pw != w || ph != h)
+        ? avfilter_graph_alloc_filter(graph, avfilter_get_by_name("pad"), "pad") : NULL;
+    if (!up || !conv || (OWN && (pw != w || ph != h) && !pad)) return -4;
     up->hw_device_ctx = av_buffer_ref(hwdev);
     conv->hw_device_ctx = av_buffer_ref(hwdev);
     snprintf(args, sizeof(args), "w=%d:h=%d:format=nv12:out_color_matrix=bt709:out_range=tv", W, H);
+    char pargs[128];
+    snprintf(pargs, sizeof(pargs), "w=%d:h=%d:x=(ow-iw)/2:y=(oh-ih)/2:color=black", pw, ph);
     int r;
-    if ((r = avfilter_init_str(up, NULL)) < 0 || (r = avfilter_init_str(conv, args)) < 0) {
+    if ((pad && (r = avfilter_init_str(pad, pargs)) < 0) || (r = avfilter_init_str(up, NULL)) < 0 ||
+        (r = avfilter_init_str(conv, args)) < 0) {
         char e[128];
         av_strerror(r, e, sizeof(e));
         say("error filters: %s", e);
         return -5;
     }
-    if (avfilter_link(fsrc, 0, up, 0) < 0 || avfilter_link(up, 0, conv, 0) < 0 || avfilter_link(conv, 0, fsink, 0) < 0)
+    if (pad) say("own screen %dx%d inside %dx%d, black bars", w, h, pw, ph);
+    AVFilterContext *first = pad ? pad : up;
+    if (avfilter_link(fsrc, 0, first, 0) < 0 || (pad && avfilter_link(pad, 0, up, 0) < 0) ||
+        avfilter_link(up, 0, conv, 0) < 0 || avfilter_link(conv, 0, fsink, 0) < 0)
         return -6;
     if ((r = avfilter_graph_config(graph, NULL)) < 0) {
         char e[128];
@@ -735,11 +756,60 @@ static uint32_t node_id;
 static uint64_t node_serial;
 static int created, failed, closed;
 
+// ---- the outputs there are, for --own ----
+
+#define MAX_OUTPUTS 8
+static struct {
+    struct wl_output *out;
+    char name[64];
+    int w, h;
+} outputs[MAX_OUTPUTS];
+static int n_outputs;
+
+static void out_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sp,
+                         const char *make, const char *model, int32_t t) {
+    (void)d; (void)o; (void)x; (void)y; (void)pw; (void)ph; (void)sp; (void)make; (void)model; (void)t;
+}
+static void out_mode(void *d, struct wl_output *o, uint32_t flags, int32_t w, int32_t h, int32_t r) {
+    (void)r;
+    int i = (int)(intptr_t)d;
+    (void)o;
+    if (flags & WL_OUTPUT_MODE_CURRENT) {
+        outputs[i].w = w;
+        outputs[i].h = h;
+    }
+}
+static void out_done(void *d, struct wl_output *o) { (void)d; (void)o; }
+static void out_scale(void *d, struct wl_output *o, int32_t f) { (void)d; (void)o; (void)f; }
+static void out_name(void *d, struct wl_output *o, const char *name) {
+    (void)o;
+    int i = (int)(intptr_t)d;
+    snprintf(outputs[i].name, sizeof(outputs[i].name), "%s", name);
+}
+static void out_description(void *d, struct wl_output *o, const char *t) { (void)d; (void)o; (void)t; }
+static const struct wl_output_listener output_listener = {out_geometry, out_mode, out_done, out_scale, out_name,
+                                                          out_description};
+
+/** The output --own streams: OUTPUT_NAME, else the first that is not a virtual one; -1 when there is none. */
+static int own_output(void) {
+    for (int i = 0; i < n_outputs; i++)
+        if (OUTPUT_NAME && strcmp(outputs[i].name, OUTPUT_NAME) == 0) return i;
+    if (OUTPUT_NAME) return -1;
+    for (int i = 0; i < n_outputs; i++)
+        if (strncmp(outputs[i].name, "Virtual", 7) != 0) return i;
+    return -1;
+}
+
 static void registry_global(void *data, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t version) {
     (void)data;
     if (strcmp(iface, zkde_screencast_unstable_v1_interface.name) == 0) {
         screencast_version = version < 6 ? version : 6;
         screencast = wl_registry_bind(reg, name, &zkde_screencast_unstable_v1_interface, screencast_version);
+    } else if (OWN && strcmp(iface, wl_output_interface.name) == 0 && n_outputs < MAX_OUTPUTS && version >= 4) {
+        // Version 4 for the output's name (eDP-1), which the host matches to its layout.
+        int i = n_outputs++;
+        outputs[i].out = wl_registry_bind(reg, name, &wl_output_interface, 4);
+        wl_output_add_listener(outputs[i].out, &output_listener, (void *)(intptr_t)i);
     }
 }
 static void registry_remove(void *data, struct wl_registry *reg, uint32_t name) {
@@ -843,6 +913,9 @@ int main(int argc, char **argv) {
     if ((v = arg(argc, argv, "--name"))) NAME = v;
     if ((v = arg(argc, argv, "--description"))) DESCRIPTION = v;
     if ((v = arg(argc, argv, "--seconds"))) SECONDS = atof(v);
+    for (int i = 1; i < argc; i++)
+        if (strcmp(argv[i], "--own") == 0) OWN = 1;
+    if ((v = arg(argc, argv, "--output"))) OUTPUT_NAME = v;
     if (W < 64 || H < 64 || W > 8192 || H > 8192 || FPS < 1 || FPS > 240 || PACKET_SIZE < 200 || PACKET_SIZE > 9000) {
         say("error bad settings");
         return 2;
@@ -894,7 +967,17 @@ int main(int argc, char **argv) {
         return 6;
     }
     // The pointer drawn into the picture (2: embedded).
-    if (screencast_version >= 4)
+    int own = -1;
+    if (OWN) {
+        wl_display_roundtrip(dpy);  // the outputs' names and modes
+        own = own_output();
+        if (own < 0) {
+            say("error no output of this computer's own to stream (%d outputs%s%s)", n_outputs, OUTPUT_NAME ? ", none named " : "",
+                OUTPUT_NAME ? OUTPUT_NAME : "");
+            return 7;
+        }
+        kstream = zkde_screencast_unstable_v1_stream_output(screencast, outputs[own].out, 2);
+    } else if (screencast_version >= 4)
         kstream = zkde_screencast_unstable_v1_stream_virtual_output_with_description(
             screencast, NAME, DESCRIPTION, W, H, wl_fixed_from_int(1), 2);
     else
@@ -906,10 +989,14 @@ int main(int argc, char **argv) {
         if (!created) usleep(20000);
     }
     if (!created) {
-        say("error KWin made no virtual output");
+        say(own >= 0 ? "error KWin did not stream the output" : "error KWin made no virtual output");
         return 7;
     }
-    say("output Virtual-%s node %u serial %" PRIu64, NAME, node_id, node_serial);
+    if (own >= 0)
+        say("output %s node %u serial %" PRIu64 " own %dx%d", outputs[own].name, node_id, node_serial, outputs[own].w,
+            outputs[own].h);
+    else
+        say("output Virtual-%s node %u serial %" PRIu64, NAME, node_id, node_serial);
     if (capture_start(node_id, node_serial) < 0) {
         say("error PipeWire did not connect");
         return 8;

@@ -26,10 +26,12 @@ def probe(log=print):
     return []
 
 
-def command(width, height, fps, kbps, codec, port, packet_size, min_fec, name, description):
-    return [native.video_program(), "--width", str(width), "--height", str(height), "--fps", str(fps),
+def command(width, height, fps, kbps, codec, port, packet_size, min_fec, name, description, own=False):
+    """own: the computer's own screen instead of a new virtual output (the phone asked for no virtual display)."""
+    args = [native.video_program(), "--width", str(width), "--height", str(height), "--fps", str(fps),
             "--kbps", str(kbps), "--codec", codec, "--port", str(port), "--packet-size", str(packet_size),
             "--min-fec", str(min_fec), "--name", name, "--description", description]
+    return args + ["--own"] if own else args
 
 
 class Video:

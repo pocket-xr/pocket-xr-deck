@@ -133,6 +133,7 @@ class Session:
         self.audio_ms = 5
         self.audio_encrypted = True
         self.local_audio = False
+        self.own = False  # the computer's own screen, not a new virtual output
         self.video = self.control = self.audio = self.sink = None
         self.output = None
         self.area = None
@@ -402,6 +403,9 @@ class Screen:
             s.key = bytes.fromhex(key)
             s.key_id = key_id & 0xFFFFFFFF
             s.local_audio = q.get("localaudioplaymode") == "1"
+            # Pocket XR on the phone asks for a virtual display for a new screen; without one ("Its own" on the phone,
+            # Pocket XR 1.6.51) the Deck streams its own screen, as Apollo and Sunshine do.
+            s.own = q.get("virtualdisplay", "0") != "1"
             self.session = s
         self.log("host: %s %dx%d@%d on %s, virtual display asked %s" % (
             "resume" if resume else "launch", s.width, s.height, s.fps, self.name, q.get("virtualdisplay", "0")))
@@ -540,7 +544,7 @@ class Screen:
                 self.log("host: no sound: %s" % e)
             output = "pxr-%d" % self.http_port
             args = video.command(s.width, s.height, s.fps, s.kbps, s.codec, self.video_port, s.packet_size, s.min_fec,
-                                 output, "Pocket XR: " + self.name)
+                                 output, "Pocket XR: " + self.name, own=s.own)
             s.video = video.Video(args, self.log, on_output=lambda name: self._placed(s, name),
                                   on_client=lambda: s.area and h.inputs.centre(s.area),
                                   on_end=lambda code: self._video_ended(s, code))
@@ -548,8 +552,10 @@ class Screen:
     def _placed(self, s, name):
         desktop.close_display_switch(self.log)
         layout = self.host.layout
-        self._scale(s, name)
-        layout.refresh(place=True)
+        # The computer's own screen keeps its scale and its place; only a new PC screen is scaled and placed.
+        if not s.own:
+            self._scale(s, name)
+        layout.refresh(place=not s.own)
         s.output = name
         s.area = layout.area(name)
         self.log("host: %s is %s at %s, %.2f s after PLAY" % (self.name, name, s.area, time.time() - s.started))
