@@ -28,10 +28,34 @@ def logical_size(o):
     return -(-w * 100 // s), -(-h * 100 // s)
 
 
+def xrandr_monitors(text):
+    """0.7.24: the monitors in `xrandr --listmonitors` [text] (an X11 desktop with no kscreen-doctor): the same dicts
+    as outputs(). A line reads " 0: +*eDP-1 1920/344x1080/194+0+0  eDP-1"."""
+    found = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) < 4 or not parts[0].endswith(":"):
+            continue
+        geo = parts[2]
+        try:
+            size, x, y = geo.split("+")[0], int(geo.split("+")[1]), int(geo.split("+")[2])
+            w, h = (int(v.split("/")[0]) for v in size.split("x"))
+        except (IndexError, ValueError):
+            continue
+        found.append({"name": parts[-1], "x": x, "y": y, "w": w, "h": h})
+    return found
+
+
 def outputs():
-    """The enabled outputs: [{"name", "x", "y", "w", "h"}] in logical pixels, or [] without kscreen-doctor."""
+    """The enabled outputs: [{"name", "x", "y", "w", "h"}] in logical pixels, or [] without kscreen-doctor (or, on an
+    X11 desktop, xrandr)."""
     code, out = _run(["kscreen-doctor", "-j"])
     if code != 0:
+        # 0.7.24: an X11 desktop that is not Plasma (Forward_Compute001, 30 Nov 2026): X's own monitor list.
+        if shutil.which("xrandr"):
+            code, out = _run(["xrandr", "--listmonitors"])
+            if code == 0:
+                return xrandr_monitors(out)
         return []
     try:
         data = json.loads(out).get("outputs", [])

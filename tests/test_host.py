@@ -465,3 +465,26 @@ if __name__ == "__main__":
             print("FAIL %s: %r" % (n, e))
     print("%d of %d passed" % (len(names) - failed, len(names)))
     sys.exit(1 if failed else 0)
+
+
+def test_x11_monitors_without_kscreen_doctor_0724():
+    """0.7.24 (Forward_Compute001, X11): with no kscreen-doctor, X's own monitor list places the PC screen."""
+    text = "Monitors: 2\n 0: +*eDP-1 1920/344x1080/194+0+0  eDP-1\n 1: +HDMI-1 2560/597x1440/336+1920+0  HDMI-1\n"
+    assert desktop.xrandr_monitors(text) == [{"name": "eDP-1", "x": 0, "y": 0, "w": 1920, "h": 1080},
+                                             {"name": "HDMI-1", "x": 1920, "y": 0, "w": 2560, "h": 1440}]
+    assert desktop.xrandr_monitors("Monitors: 0\nnonsense here\n") == []
+    calls = []
+
+    def run(args, timeout=10, text_in=None):
+        calls.append(args[0])
+        return (127, "") if args[0] == "kscreen-doctor" else (0, text)
+
+    real_run, real_which = desktop._run, desktop.shutil.which
+    desktop._run, desktop.shutil.which = run, lambda name: "/usr/bin/" + name
+    try:
+        outs = desktop.outputs()
+    finally:
+        desktop._run, desktop.shutil.which = real_run, real_which
+    assert calls == ["kscreen-doctor", "xrandr"]
+    assert [o["name"] for o in outs] == ["eDP-1", "HDMI-1"]
+    assert desktop.bounds(outs) == (0, 0, 4480, 1440)

@@ -1,5 +1,17 @@
 # Changes
 
+## 0.7.24 (30 Nov 2026)
+
+From Forward_Compute001 on Reddit ("Does it work with linux x11?").
+
+- **PC screens on X11 desktops.** A PC screen set to Screen "Its own" (Pocket XR 1.6.51 on the phone or puck) now
+  shows this computer's own screen on an X11 desktop too, Plasma's or any other. Its picture is read from the X server
+  (shared memory, as Sunshine does), with the pointer drawn in, from the primary monitor. Before, Pocket XR's host
+  needed KDE Plasma on Wayland for every PC screen. New screens (Screen "A new one") still need Plasma on Wayland, as
+  X11 cannot make a real extra screen; asked for one on X11, the host says so. Without KDE's kscreen-doctor, the
+  monitors are read from xrandr, so the pointer lands on the right one. Tried on a Steam Deck's X server (Xwayland):
+  60 frames a second read, encoded and sent; not yet tried on an X11 desktop with a phone.
+
 ## 0.7.23 (30 Nov 2026)
 
 - **PC screens can show the Deck's own screen.** With Pocket XR 1.6.51 on the phone, a PC screen set to Screen
