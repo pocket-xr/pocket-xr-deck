@@ -1,5 +1,14 @@
 # Changes
 
+## 0.7.25 (5 Dec 2026)
+
+- **PC screens no longer get stuck reconnecting.** Each PC screen's stream ports (47998 to 48000 for the first)
+  sit where Linux hands out temporary ports to any program (32768 to 60999), so one could be taken for a moment.
+  Then the PC screen failed to start and every retry failed too, cycling between "lost connection" and "starting
+  control stream" for good. A taken port is now swapped for a free one the phone is told about, a failed start is
+  cleaned up, and the next try starts afresh. Found and proven with Pocket XR for Windows on 5 Dec 2026; the same
+  fix here is checked by tests, not yet tried on a Deck.
+
 ## 0.7.24 (30 Nov 2026)
 
 From Forward_Compute001 on Reddit ("Does it work with linux x11?").
