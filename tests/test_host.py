@@ -453,6 +453,39 @@ def test_helper_answers():
         assert refused.answer({"op": "pair", "phone": "X"})["ok"] is False
 
 
+
+
+def test_a_taken_stream_port_is_swapped_for_a_free_one():
+    # 5 Dec 2026, on Windows: the control port was held by something else, and the PC screen never started.
+    import socket
+    with tempfile.TemporaryDirectory() as tmp:
+        held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        held.bind(("0.0.0.0", 0))
+        taken = held.getsockname()[1]
+        try:
+            s = make_screen(tmp, port=taken - 10)  # control is the base port + 10
+            s.handle("/launch?appid=1&mode=1920x1080x60&rikey=%s&rikeyid=1&virtualDisplay=1" % secrets.token_bytes(16).hex(),
+                     True, True, None, "192.168.1.23", "192.168.1.17")
+            opts, _, _ = s.rtsp("SETUP", "streamid=control/13/0", "")
+            port = int(dict(opts)["Transport"].split("=")[1])
+            assert port != taken and server.udp_free(port)
+            assert s.rtsp("SETUP", "streamid=control/13/0", "")[0] == opts  # the same port for the same session
+        finally:
+            held.close()
+
+
+def test_a_resume_lets_go_of_the_last_try():
+    with tempfile.TemporaryDirectory() as tmp:
+        s = make_screen(tmp)
+        s.host.layout = type("L", (), {"refresh": lambda self, place=False: None})()
+        q = "/%s?appid=1&mode=1920x1080x60&rikey=%s&rikeyid=1&virtualDisplay=1"
+        s.handle(q % ("launch", secrets.token_bytes(16).hex()), True, True, None, "192.168.1.23", "192.168.1.17")
+        first = s.session
+        first.control = type("C", (), {"close": lambda self: None, "terminate": lambda self: None})()
+        s.handle(q % ("resume", secrets.token_bytes(16).hex()), True, True, None, "192.168.1.23", "192.168.1.17")
+        assert s.session is not first and first.stopped and s.session.control is None
+
+
 if __name__ == "__main__":
     failed = 0
     names = [n for n in sorted(globals()) if n.startswith("test_")]

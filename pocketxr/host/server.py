@@ -120,6 +120,36 @@ class PinBox:
             return True
 
 
+def udp_free(port):
+    """Whether a UDP socket can be bound on [port] on all IPv4 addresses now."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.bind(("0.0.0.0", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def choose_port(wanted, log, kind):
+    """[wanted] when it is free, else a port the system picks; logged when it differs. Sunshine's layout puts the
+    streams at 47998 to 48000 (or 1000 on, per screen), and Linux lends ports up to 60999 to any program's outgoing
+    traffic, so one can be held for a moment. The phone takes each stream's port from the SETUP answer
+    (moonlight-common-c parseServerPortFromTransport). Found on Windows, 5 Dec 2026: the control port could not be
+    opened and every try after it failed."""
+    if udp_free(wanted):
+        return wanted
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.bind(("0.0.0.0", 0))
+        got = s.getsockname()[1]
+    finally:
+        s.close()
+    log("host: UDP port %d for %s is taken; using %d" % (wanted, kind, got))
+    return got
+
+
 class Session:
     def __init__(self):
         self.width = self.height = 0
@@ -135,6 +165,7 @@ class Session:
         self.local_audio = False
         self.own = False  # the computer's own screen, not a new virtual output
         self.video = self.control = self.audio = self.sink = None
+        self.ports = {}  # the UDP port given to the phone at SETUP for "video", "control" and "audio"
         self.output = None
         self.area = None
         self.started = 0.0
@@ -398,6 +429,11 @@ class Screen:
             if self.session is not None and not resume:
                 self._stop(self.session, "a new launch")
                 self.session = None
+            # A resume brings a new key and connect data, so a stream opened for the last try (with the old ones, or
+            # half made when it failed) is let go and made again at PLAY; kept, every try after a failed one failed too.
+            if self.session is not None and resume and (self.session.video or self.session.control):
+                self._stop(self.session, "the phone connects again")
+                self.session = None
             s = self.session or Session()
             s.width, s.height, s.fps = int(m.group(1)), int(m.group(2)), max(1, int(m.group(3)))
             s.key = bytes.fromhex(key)
@@ -448,7 +484,11 @@ class Screen:
             m = re.search(r"(?im)^cseq:\s*(\S+)", head)
             if m:
                 cseq = m.group(1)
-            options, payload, status = self.rtsp(verb, target, body.decode("utf-8", "replace"))
+            try:
+                options, payload, status = self.rtsp(verb, target, body.decode("utf-8", "replace"))
+            except Exception as e:  # answered and logged, not dropped with nothing said
+                self.log("host: RTSP %s failed: %s" % (verb, e))
+                options, payload, status = [], "", 500
             text = "RTSP/1.0 %d %s\r\nCSeq: %s\r\n" % (status, "OK" if status == 200 else "NOT FOUND", cseq)
             text += "".join("%s: %s\r\n" % kv for kv in options)
             if payload:
@@ -480,9 +520,12 @@ class Screen:
         if verb == "SETUP":
             m = re.search(r"streamid=(\w+)", target)
             kind = m.group(1) if m else ""
-            port = {"audio": self.audio_port, "video": self.video_port, "control": self.control_port}.get(kind)
-            if not port:
+            wanted = {"audio": self.audio_port, "video": self.video_port, "control": self.control_port}.get(kind)
+            if not wanted:
                 return [], "", 404
+            port = s.ports.get(kind)
+            if port is None:
+                port = s.ports[kind] = choose_port(wanted, self.log, kind)
             options = [("Session", "DEADBEEFCAFE;timeout = 90"), ("Transport", "server_port=%d" % port)]
             if kind == "control":
                 options.append(("X-SS-Connect-Data", str(s.connect_data)))
@@ -493,8 +536,8 @@ class Screen:
             self.announce(s, body)
             return [], "", 200
         if verb == "PLAY":
-            self.begin(s)
-            return [], "", 200
+            # Answered with an error when the stream could not start, so the phone's next try starts clean.
+            return [], "", 200 if self.begin(s) else 503
         return [], "", 404
 
     def announce(self, s, body):
@@ -521,33 +564,34 @@ class Screen:
         capture and encoder) starts on its own, so the phone connects its streams meanwhile."""
         with s.lock:
             if s.video or s.stopped:
-                return
+                return not s.stopped
             s.started = time.time()
             h = self.host
             try:
-                s.control = control.Control(self.control_port, s.key, self.log,
+                s.control = control.Control(s.ports.get("control", self.control_port), s.key, self.log,
                                             on_input=lambda payload: h.inputs.handle(payload, s.area or h.layout.desktop()),
                                             on_idr=lambda: s.video and s.video.idr(),
                                             on_gone=lambda: self._gone(s))
             except OSError as e:
-                self.log("host: %s" % e)
-                return
+                self.log("host: the stream could not start: %s" % e)
+                return False
             if s.local_audio:
                 monitor = "@DEFAULT_SINK@.monitor"
             else:
                 s.sink = desktop.Sink(self.http_port, "Pocket XR: " + self.name, self.log)
                 monitor = s.sink.monitor()
             try:
-                s.audio = audio.Audio(self.audio_port, s.key, s.key_id, s.audio_encrypted, s.audio_ms, monitor, self.log)
+                s.audio = audio.Audio(s.ports.get("audio", self.audio_port), s.key, s.key_id, s.audio_encrypted, s.audio_ms, monitor, self.log)
                 s.audio.start()
             except OSError as e:
                 self.log("host: no sound: %s" % e)
             output = "pxr-%d" % self.http_port
-            args = video.command(s.width, s.height, s.fps, s.kbps, s.codec, self.video_port, s.packet_size, s.min_fec,
-                                 output, "Pocket XR: " + self.name, own=s.own)
+            args = video.command(s.width, s.height, s.fps, s.kbps, s.codec, s.ports.get("video", self.video_port),
+                                 s.packet_size, s.min_fec, output, "Pocket XR: " + self.name, own=s.own)
             s.video = video.Video(args, self.log, on_output=lambda name: self._placed(s, name),
                                   on_client=lambda: s.area and h.inputs.centre(s.area),
                                   on_end=lambda code: self._video_ended(s, code))
+        return True
 
     def _placed(self, s, name):
         desktop.close_display_switch(self.log)
