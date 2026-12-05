@@ -41,7 +41,8 @@ on Wayland, so on those use Pocket XR in Gaming Mode. Please don't switch SteamO
 Deck had trouble after that switch (a trackpad that would not click, then hangs at shutdown and boot). If you already
 switched, this in Konsole puts Wayland back, from the next time you switch to Desktop:
 `steamosctl set-default-desktop-session plasma.desktop` (or press **Put the desktop back to Wayland** in Quick
-Access). Your Deck on your phone (below) needs Wayland.
+Access). Your Deck on your phone (below) needs Wayland for new screens; showing the Deck's own screen works on X11 too
+(0.7.24).
 
 Not on SteamOS? See [Ubuntu and other Linux](#ubuntu-and-other-linux). On a Plasma Wayland desktop (the default on
 CachyOS, Bazzite and others) log out and pick **Plasma (X11)**, or use Gaming Mode. If a back button also opens your
@@ -270,7 +271,10 @@ New: Pocket XR on your phone can show this Deck's screens as its PC screens, thr
 window. **PC screens for a phone** on the control panel raises that to up to six (not yet tried with more than
 three). Tried with one phone so far; that first try showed a broken picture (SteamOS's HEVC encoder), so the Deck now
 checks each encoder and sends H.264. In Desktop Mode the Deck answers the phone by itself, with nothing else to
-install. Put both on the same network. The first time, the Deck asks whether to allow the phone. It replaces the
+install. Put both on the same network. The first time, the Deck asks whether to allow the phone. Since 0.7.23 a PC
+screen set to Screen "Its own" on the phone shows the Deck's own screen instead of a new one (tried on a Deck with a
+Galaxy Z Flip 7: picture, pointer, clicks and sound), and since 0.7.24 that also works on X11 desktops (not yet tried
+with a phone). It replaces the
 Pocket XR PC Screens app; the installer switches that app off. How it works and what has been checked:
 `docs/HOST-DECK.md`.
 
@@ -316,7 +320,7 @@ The same glasses as Pocket XR on Android:
 | XREAL Aura | Yes | Yes. Pocket XR turns the Aura's Spatial Anchor on and off for you. | Yes |
 | XREAL One, One Pro, One Pro+, 1S | Yes | With the XREAL Eye. You turn 6DoF on in the glasses' menu when asked. | Not yet: please try it |
 | XREAL Air, Air 2, Air 2 Pro, Air 2 Ultra | Yes | No | Not yet: please try it |
-| XREAL XBX A01, A01+ | Yes (A01+, Gaming Mode, by a tester with 0.7.2); the A01 not yet tried | No | Yes (A01+) |
+| XREAL XBX A01, A01+ | Yes (A01+, by Pierre Zammit on a Steam Deck LCD, since 0.6.2); the A01 not yet tried | No | Yes (A01+) |
 | VITURE Beast | Yes | No (waits on VITURE's SDK) | Not yet: please try it |
 | Other VITURE glasses | Experimental, off until you turn it on in the panel | No | Not yet: please try it |
 | Other glasses | No, the windows are shown flat | No | Not yet: please try it |
@@ -366,6 +370,12 @@ Fixes and new support that came from your reports:
 - Thanks to Pierre Zammit again for testing 0.6.0 with his A01+ and sending logs, which led to the XBX changes and
   the XR Gaming check in 0.6.1, and for his 0.6.1 logs, which showed the motion arriving and led to 0.6.2's
   changes.
+- Thanks to Pierre Zammit for confirming head tracking with his A01+ (0.6.2), and for the reports and logs behind
+  most of 0.6.3 to 0.7.22: the curve, recentre with tilt, keys, calibration, the Gaming Mode pointer, the glasses'
+  heartbeat, taps and tap sensitivity, the glasses' buttons, brightness, hiding the pointer, and drift logging and
+  trim. He also suggested **Update Pocket XR**.
+- Thanks to Dmitriy Cherdantsev, a Pocket XR for Mac tester, for the idea behind Readability (0.6.4).
+- Thanks to Forward_Compute001 on Reddit for asking about X11, which led to PC screens on X11 desktops (0.7.24).
 
 ## Support
 
