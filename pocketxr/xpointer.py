@@ -39,6 +39,16 @@ function it does not have and turned them off. Tried against two Xvfb screens (2
 cursors showing (the root's on one, an app's hand on the other) and showed the hand again on each of 40 hovers;
 0.7.17 blanked both, showed it only the first time, and gave the hand back after "hide 0". Not yet tried on a Deck.
 
+0.7.27 (the same tester, 6 Dec 2026, on 0.7.26: a second pointer that "changes depending on what one is hovering on
+(arrow, to cursor, to resize, etc)", never where it should be): his log has, for an app on :1, "hide :1's cursor
+default still shown after blanking window 0x800004", then "pointer" and "zoom-in" (and "text", "grabbing" in older
+logs). Those are a GTK 3 app's cursor names (a browser such as Firefox), and GTK sets its cursor per input device
+(XIDefineCursor, XInput 2), which the X server shows in place of the window's own cursor: neither XDefineCursor nor
+the blanking by name reached it. Now the window's cursor is blanked for the pointer device too (XIDefineCursor with
+the empty cursor) and given back with XIUndefineCursor. Against Xvfb (6 Dec 2026), with a stand-in app setting
+"default" and "pointer" per device: 0.7.26 said the same "still shown" line and the cursor stayed; 0.7.27 blanked
+it. Not yet tried on a Deck.
+
 This runs as its own process (python3 -m pocketxr.xpointer), because Xlib ends the whole program when its X server
 goes away (gamescope restarting), and prints one line each time something changes:
 
@@ -165,6 +175,16 @@ def _libs():
         _XCURSOR.XcursorLibraryLoadCursor.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     except (OSError, AttributeError):
         _XCURSOR = None
+    # 0.7.27: libXi, to blank a cursor an app set per device (see the module's docstring); None without it
+    global _XI
+    try:
+        _XI = ctypes.CDLL(ctypes.util.find_library("Xi") or "libXi.so.6")
+        _XI.XIQueryVersion.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+        _XI.XIGetClientPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_int)]
+        _XI.XIDefineCursor.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong]
+        _XI.XIUndefineCursor.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ulong]
+    except (OSError, AttributeError):
+        _XI = None
     x11.XGetGeometry.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
                                  ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
                                  ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_uint),
@@ -193,6 +213,26 @@ def _libs():
 
 # 0.7.15: libXcursor, to give blanked cursor names back from the theme; None without it (nothing is blanked by name)
 _XCURSOR = None
+# 0.7.27: libXi (XInput 2), for cursors set per device; None without it
+_XI = None
+
+
+def pointer_device(xi, dpy):
+    """0.7.27: the X screen's pointer device for XIDefineCursor (this client's pointer, the master one; 2, the
+    Virtual core pointer, when it does not say), or None without XInput 2."""
+    if xi is None:
+        return None
+    major, minor = ctypes.c_int(2), ctypes.c_int(0)
+    _ERRORS[0] = 0
+    try:
+        if xi.XIQueryVersion(dpy, ctypes.byref(major), ctypes.byref(minor)) != 0 or major.value < 2:
+            return None
+        dev = ctypes.c_int(0)
+        if xi.XIGetClientPointer(dpy, 0, ctypes.byref(dev)) and dev.value > 0:
+            return dev.value
+    except (OSError, AttributeError):
+        return None
+    return 2
 
 
 def blanked_names(path=None):
@@ -444,6 +484,7 @@ class Screen:
                 self.fd = x11.XConnectionNumber(self.dpy)
             except (AttributeError, OSError):
                 self.fd = None
+        self.xi_dev = pointer_device(_XI, self.dpy)
         self.last = None
         self.moved_at = 0.0
         self.keymap = ctypes.create_string_buffer(32)
@@ -596,6 +637,8 @@ class Screen:
                 self.x11.XSync(self.dpy, 0)
                 if not _ERRORS[0]:
                     self.blanked.add(win)
+                    # 0.7.27: and for the pointer device, over a cursor the app set per device (GTK 3)
+                    self._blank_device(win)
                     after = self.cursor()
                     if after and not after[1]:
                         self.blank_serial = after[0]
@@ -605,6 +648,20 @@ class Screen:
                         self.not_taken = f"{self.name}'s cursor {getattr(self, 'cursor_name', '') or '(no name)'} " \
                                          f"still shown after blanking window 0x{win:x}"
         return self.game_shown
+
+    def _blank_device(self, win):
+        """0.7.27: blanks [win]'s cursor for the pointer device (XIDefineCursor), which the X server shows in place of
+        the window's own (see the module's docstring). Kept to give back only when it took."""
+        dev = getattr(self, "xi_dev", None)
+        if _XI is None or not dev:
+            return
+        _ERRORS[0] = 0
+        _XI.XIDefineCursor(self.dpy, dev, win, self._blank())
+        self.x11.XSync(self.dpy, 0)
+        if not _ERRORS[0]:
+            if not hasattr(self, "device_blanked"):
+                self.device_blanked = set()
+            self.device_blanked.add(win)
 
     def root_size(self):
         """0.7.17: the X screen's size now, (w, h), or None. gamescope sizes a game's Xwayland to the game after it
@@ -649,6 +706,14 @@ class Screen:
         if getattr(self, "blanked", None):
             self.x11.XSync(self.dpy, 0)
             self.blanked.clear()
+        # 0.7.27: the per-device blanks too (the app's own comes back when it sets one again, as above)
+        dev = getattr(self, "xi_dev", None)
+        if getattr(self, "device_blanked", None):
+            if _XI is not None and dev:
+                for win in list(self.device_blanked):
+                    _XI.XIUndefineCursor(self.dpy, dev, win)
+                self.x11.XSync(self.dpy, 0)
+            self.device_blanked.clear()
         self.blank_serial = None
         self.blank_serials = set()
         # 0.7.15: the names blanked, given back from the cursor theme
