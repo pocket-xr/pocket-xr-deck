@@ -1,5 +1,15 @@
 # Changes
 
+## 0.7.26 (6 Dec 2026)
+
+- **PC VR from this computer.** Pocket XR's PC VR tile on the phone can now stream SteamVR from a Linux PC or Steam
+  Deck running Pocket XR, as from a Windows PC with the PC helper. On the first start from the phone, Pocket XR
+  downloads ALVR's streamer for Linux (21.0.0-dev14, the version Pocket XR speaks, about 80 MB, checked before use),
+  sets it up with SteamVR in place of any other ALVR, lets the phone in, sets the view and frame rate the glasses need,
+  and starts SteamVR. It also sets ALVR to a constant bitrate with filler data, which stopped the picture freezing in
+  the glasses on Windows. Needs Steam and SteamVR installed (not the Flatpak Steam). Checked by tests, not yet tried
+  on a Deck.
+
 ## 0.7.25 (5 Dec 2026)
 
 - **PC screens no longer get stuck reconnecting.** Each PC screen's stream ports (47998 to 48000 for the first)
