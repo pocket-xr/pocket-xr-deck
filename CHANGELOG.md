@@ -1,5 +1,12 @@
 # Changes
 
+## 0.7.27 (6 Dec 2026)
+
+- **No second pointer over browsers and other GTK apps.** With the screen in space, gamescope's own arrow is hidden so
+  only Pocket XR's pointer shows, where clicks land. An app built with GTK 3 (Firefox, for one) sets its cursor in a
+  way that hiding did not reach, so its arrow stayed, changing as it hovered links and text, never where it pointed.
+  That one is hidden now too. Found in a tester's logs and proven against a test X server; not yet tried on a Deck.
+
 ## 0.7.26 (6 Dec 2026)
 
 - **PC VR from this computer.** Pocket XR's PC VR tile on the phone can now stream SteamVR from a Linux PC or Steam
