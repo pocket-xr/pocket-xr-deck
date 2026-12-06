@@ -9,8 +9,10 @@ as with the PC helper on Windows, macOS and Linux (pocket-xr-pcscreen/pc-helper)
     {"op":"apollo-pin","token","pin","name"} the phone's pairing PIN, given straight to the host
     {"op":"screen-prepare"}                  {"ok":true}: each stream makes its own virtual output
     {"op":"screens-setup"}                   {"ok":true,"ports"}: the screens are always there
-    {"op":"status"|"start"}                  {"ok":true,"os":"linux-virtual","virtual":true,...}: the phone sends
-                                             positions and asks for its window's shape
+    {"op":"status"|"start","alvr"}           {"ok":true,"os":"linux-virtual","virtual":true,"steam","alvr",
+                                             "steamvr"}: the phone sends positions and asks for its window's shape;
+                                             PC VR as from a Windows PC, start getting SteamVR ready (pcvr.py)
+    {"op":"idr"}                             a fresh full frame from ALVR (the phone's freeze guard)
 
 Phones allowed once are kept in ~/.config/pocketxr/pc-helper.json, the file the earlier helper used, so a phone
 allowed before stays allowed.
@@ -24,13 +26,16 @@ import subprocess
 import threading
 import time
 
+from . import pcvr as pcvr_mod
+
 PORT = 47610
 TOKENS = os.path.join(os.path.expanduser("~/.config/pocketxr"), "pc-helper.json")
 
 
 class Helper:
-    def __init__(self, host, tokens=TOKENS, log=print, ask=None):
+    def __init__(self, host, tokens=TOKENS, log=print, ask=None, pcvr=None):
         self.host = host
+        self.pcvr = pcvr or pcvr_mod.PcVr(log=log)
         self.tokens = tokens
         self.log = log
         self.ask = ask or self._ask
@@ -81,7 +86,7 @@ class Helper:
         op = request.get("op")
         if op == "pair":
             phone = request.get("phone") or "A phone"
-            if not self.ask("%s wants to use this Steam Deck with Pocket XR (PC screens).\n\nAllow it?" % phone):
+            if not self.ask("%s wants to use this Steam Deck with Pocket XR (PC screens and PC VR).\n\nAllow it?" % phone):
                 return {"ok": False, "why": "not allowed on the Deck"}
             self.log("helper: allowed %s" % phone)
             return {"ok": True, "token": self._add(phone), "pc": self.host.name}
@@ -103,8 +108,14 @@ class Helper:
             # them): nothing to set up, so yes at once.
             return {"ok": True, "ports": list(self.host.ports)}
         if op in ("status", "start"):
-            return {"ok": True, "pc": self.host.name, "steam": False, "alvr": False, "steamvr": "off",
-                    "os": "linux-virtual", "virtual": True}
+            try:
+                vr = self.pcvr.answer(op, request.get("alvr"))
+            except Exception as e:  # PC screens go on whatever happens to PC VR
+                self.log("helper: pcvr: %s" % e)
+                vr = {"steam": False, "alvr": False, "steamvr": "off"}
+            return dict({"ok": True, "pc": self.host.name, "os": "linux-virtual", "virtual": True}, **vr)
+        if op == "idr":
+            return self.pcvr.answer(op)
         return {"ok": False, "why": "unknown request"}
 
     def here(self):
