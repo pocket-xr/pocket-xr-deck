@@ -276,6 +276,8 @@ class Panel:
                                 ("snap", N_("Snap windows together"), N_("Line up and dock as you move them")),
                                 ("locked", N_("Lock screens"), N_("Nothing moves or resizes; clicks still work")),
                                 ("cursor_follows_head", N_("Cursor follows head"), N_("Off: the cursor stays in the room")),
+                                ("deck_too", N_("Deck screen with the app windows"),
+                                 N_("The Deck's own screen as one more window beside them")),
                                 ("readability", N_("Readability"),
                                  N_("The Deck screen alone, 30 degrees wide: sharper text"))):
             s = Switch(sp.body, tr(title), tr(sub), lambda on, k=key: send(k, on))

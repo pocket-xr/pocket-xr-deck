@@ -19,7 +19,7 @@ import os
 import threading
 import time
 
-from .panels import Frame, Panel  # noqa: F401  (kept here for older imports)
+from .panels import Frame, Panel, deck_shown  # noqa: F401  (kept here for older imports)
 
 x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
 xc = ctypes.CDLL(ctypes.util.find_library("Xcomposite") or "libXcomposite.so.1")
@@ -166,6 +166,8 @@ class XCapture(threading.Thread):
         self.deck_rect = deck_rect  # (x, y, w, h) of the Deck's own screen on the X screen
         self.glasses_rect = None  # (x, y, w, h) of the glasses' output, to keep the pointer and windows off it
         self.source = "deck"
+        # "Deck screen with the app windows": with the apps source, the Deck's own screen is one more panel beside them.
+        self.deck_too = False
         self.lock = threading.Lock()
         self.panels = []  # newest list, swapped whole under the lock
         self.stop = False
@@ -526,12 +528,13 @@ class XCapture(threading.Thread):
                     self._place(w, p)
                 else:
                     self._keep_off_glasses(w, p)
-            if not keep:
-                # No app windows open: show the Deck's screen rather than nothing.
+            if deck_shown(self.source, self.composite, len(keep), self.deck_too):
+                # No app windows open: show the Deck's screen rather than nothing. With "Deck screen with the app
+                # windows" on it is there beside them too, after them, so the app windows keep their order.
                 p = self._panels.get("deck") or Panel("deck", "Deck screen")
                 p.root_x, p.root_y, p.w, p.h = self.deck_rect
                 p.active = True
-                keep = {"deck": p}
+                keep["deck"] = p
             self._panels = keep
         with self.lock:
             self.panels = list(self._panels.values())
@@ -718,7 +721,10 @@ class XCapture(threading.Thread):
                 break
         for key, p in list(self._panels.items()):
             if key == "deck":
-                p.pointer = (px - p.root_x, py - p.root_y)
+                # Only while the pointer is on the Deck's screen: beside the app windows the pointer is often on the
+                # glasses' output instead, and its mark was then drawn past the Deck screen's edge.
+                on_deck = p.root_x <= px < p.root_x + p.w and p.root_y <= py < p.root_y + p.h
+                p.pointer = (px - p.root_x, py - p.root_y) if on_deck else None
             else:
                 p.pointer = (px - p.root_x, py - p.root_y) if key == top else None
             live = now < self._live_until.get(key, 0.0)

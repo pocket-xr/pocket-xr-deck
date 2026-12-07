@@ -115,6 +115,9 @@ The control panel:
 - **Show**
   - **Deck screen**: the whole Deck screen as one window.
   - **App windows**: each open app as its own window, side by side around you.
+- **Deck screen with the app windows**: off to start. On, with App windows, the Deck's own screen is one more window
+  beside them. The app windows live on the glasses' own output, so without it the Deck's screen itself, with this
+  control panel on it, isn't in the glasses. Not yet tried on a Deck.
 - **Adjust**: Recentre, Smaller and Bigger, Nearer and Further.
 - **Screen gap**, in Steady 6DoF: the space between screens, 0 to 120 pixels in steps of 10 (40 to start).
 - **Readability**: off to start. On, it shows the Deck screen alone, 30 degrees wide and in front of you, so each

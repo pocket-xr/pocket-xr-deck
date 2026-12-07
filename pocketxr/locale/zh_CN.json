@@ -234,5 +234,7 @@
   "Nothing": "无",
   "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Pocket XR 使用眼镜时，眼镜上各按键的作用。新功能：请告诉我们使用效果。",
   "Drift trim": "漂移微调",
-  "If the screen creeps slowly sideways while you hold still, move this toward where it should be: left of 0 if it creeps right, right of 0 if it creeps left. Degrees a minute.": "如果你保持不动时画面慢慢往一侧偏移，把这个往画面应在的方向调：画面往右偏就调到 0 的左边，往左偏就调到 0 的右边。单位为度每分钟。"
+  "If the screen creeps slowly sideways while you hold still, move this toward where it should be: left of 0 if it creeps right, right of 0 if it creeps left. Degrees a minute.": "如果你保持不动时画面慢慢往一侧偏移，把这个往画面应在的方向调：画面往右偏就调到 0 的左边，往左偏就调到 0 的右边。单位为度每分钟。",
+  "Deck screen with the app windows": "应用窗口旁同时显示 Deck 屏幕",
+  "The Deck's own screen as one more window beside them": "把 Deck 自己的屏幕作为多一个窗口放在旁边"
 }
