@@ -234,5 +234,9 @@
   "Nothing": "Ничего",
   "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Что делают кнопки ваших очков, пока ими пользуется Pocket XR. Новое: расскажите, как это работает у вас.",
   "Drift trim": "Компенсация дрейфа",
-  "If the screen creeps slowly sideways while you hold still, move this toward where it should be: left of 0 if it creeps right, right of 0 if it creeps left. Degrees a minute.": "Если экран медленно уползает в сторону, пока вы не двигаетесь, сдвиньте это туда, где он должен быть: левее 0, если он уползает вправо, правее 0, если влево. Градусы в минуту."
+  "If the screen creeps slowly sideways while you hold still, move this toward where it should be: left of 0 if it creeps right, right of 0 if it creeps left. Degrees a minute.": "Если экран медленно уползает в сторону, пока вы не двигаетесь, сдвиньте это туда, где он должен быть: левее 0, если он уползает вправо, правее 0, если влево. Градусы в минуту.",
+  "Depth between windows": "Глубина между окнами",
+  "The Deck screen in 3D: each window a little behind the one in front": "Экран Deck в 3D: каждое окно чуть дальше того, что перед ним",
+  "How much depth": "Сколько глубины",
+  "How far apart the windows are drawn.": "Насколько окна разнесены по глубине."
 }

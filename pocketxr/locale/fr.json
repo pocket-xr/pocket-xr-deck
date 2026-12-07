@@ -234,5 +234,9 @@
   "Dimmer": "Plus sombre",
   "Switch view": "Changer de vue",
   "Nothing": "Rien",
-  "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Ce que font les boutons de vos lunettes pendant que Pocket XR les utilise. Nouveau : dites-nous comment ça marche pour vous."
+  "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Ce que font les boutons de vos lunettes pendant que Pocket XR les utilise. Nouveau : dites-nous comment ça marche pour vous.",
+  "Depth between windows": "Profondeur entre les fenêtres",
+  "The Deck screen in 3D: each window a little behind the one in front": "L'écran du Deck en 3D : chaque fenêtre un peu derrière celle de devant",
+  "How much depth": "Quantité de profondeur",
+  "How far apart the windows are drawn.": "L'écart en profondeur entre les fenêtres."
 }

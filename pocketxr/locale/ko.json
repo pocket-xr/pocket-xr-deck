@@ -234,5 +234,9 @@
   "Dimmer": "더 어둡게",
   "Switch view": "보기 바꾸기",
   "Nothing": "없음",
-  "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Pocket XR이 안경을 쓰는 동안 안경 버튼이 하는 일이에요. 새 기능: 어떻게 되는지 알려 주세요."
+  "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Pocket XR이 안경을 쓰는 동안 안경 버튼이 하는 일이에요. 새 기능: 어떻게 되는지 알려 주세요.",
+  "Depth between windows": "창 사이의 깊이",
+  "The Deck screen in 3D: each window a little behind the one in front": "3D의 Deck 화면: 창마다 앞의 창보다 조금 뒤에 보여요",
+  "How much depth": "깊이 정도",
+  "How far apart the windows are drawn.": "창들을 앞뒤로 얼마나 띄울지예요."
 }

@@ -234,5 +234,9 @@
   "Dimmer": "暗く",
   "Switch view": "ビュー切り替え",
   "Nothing": "何もしない",
-  "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Pocket XR がグラスを使っている間、グラスのボタンが何をするか。新機能：使ってみた感想を教えてください。"
+  "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Pocket XR がグラスを使っている間、グラスのボタンが何をするか。新機能：使ってみた感想を教えてください。",
+  "Depth between windows": "ウィンドウ間の奥行き",
+  "The Deck screen in 3D: each window a little behind the one in front": "3D の Deck の画面：各ウィンドウを手前のものより少し奥に",
+  "How much depth": "奥行きの量",
+  "How far apart the windows are drawn.": "ウィンドウを前後にどれだけ離すか。"
 }

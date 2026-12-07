@@ -19,6 +19,7 @@ import os
 import threading
 import time
 
+from . import windowdepth
 from .panels import Frame, Panel  # noqa: F401  (kept here for older imports)
 
 x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
@@ -154,6 +155,7 @@ APP_SCREEN = (1920, 1080)
 ZPIXMAP = 2
 ALL_PLANES = 0xFFFFFFFF
 IS_VIEWABLE = 2
+INPUT_OUTPUT = 1  # a window's class: drawn, not for input only
 # A window this app or its panel shows is never captured.
 OWN_TITLES = ("Pocket XR Deck", "Pocket XR")
 SKIP_CLASSES = ("plasmashell", "krunner", "steamwebhelper-notification", "gnome-shell")
@@ -186,6 +188,14 @@ class XCapture(threading.Thread):
         self._unminimised = set()
         self._placed = {}  # client window -> (frame x, frame y, client w, client h, maximized) before it was moved
         self._stack = []  # client windows, bottom to top
+        # Depth between windows (windowdepth.py): the X screen's windows front first, read about twenty times a second
+        # while want_windows is set (the app sets it while it draws them). .desk_windows is (a number that goes up
+        # when they change, the list), swapped whole under the lock.
+        self.want_windows = False
+        self.desk_windows = (0, [])
+        self._windows_at = 0.0
+        self._window_facts = {}  # client window -> (read at, types, state, transient for, shadow)
+        self._frames = {}  # client window -> its frame, the X screen's own child
         self._view_win = None  # the app's own view on the glasses, made click-through
         # The space pointer: while the real pointer is on the glasses' output its moves are summed into .motion and
         # it is put back on .warp_target (inside the app under the space pointer, or on the chrome spot).
@@ -346,7 +356,8 @@ class XCapture(threading.Thread):
             "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_STATE",
             "_NET_WM_STATE_HIDDEN", "_NET_WM_STATE_SKIP_TASKBAR", "WM_CLASS", "_NET_CLIENT_LIST_STACKING",
             "_NET_MOVERESIZE_WINDOW", "_NET_RESTACK_WINDOW", "_NET_CLOSE_WINDOW", "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ",
-            "_GTK_FRAME_EXTENTS")}
+            "_GTK_FRAME_EXTENTS", "_NET_WM_WINDOW_TYPE_DESKTOP", "_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_STATE_ABOVE",
+            "WM_TRANSIENT_FOR")}
         last_list = 0.0
         while not self.stop:
             now = time.monotonic()
@@ -388,6 +399,9 @@ class XCapture(threading.Thread):
             if now - last_list > 0.5:
                 self._refresh_list()
                 last_list = now
+            if self.want_windows and now - self._windows_at > 0.05:
+                self._windows_at = now
+                self._read_desk_windows(now)
             self._pointer_and_frames(now)
             time.sleep(0.004)
 
@@ -478,6 +492,71 @@ class XCapture(threading.Thread):
         if any(s in cls for s in SKIP_CLASSES):
             return False
         return True
+
+    # ---- the desktop's windows, for Depth between windows ----
+    def _read_desk_windows(self, now):
+        """The windows on the X screen, front first (windowdepth.DeskWindow): where each is and which is in front of
+        which. Only that is read: no titles, nothing from inside a window.
+
+        The X screen's own children are every window on it in their order, the bottom one first: a window manager's
+        frame round each app window, and the windows that manage themselves (menus, tooltips). A frame is as large as
+        the window is drawn, title bar and all; an app that draws its own shadow (GTK) has it taken off. Left out:
+        windows that are not shown, ones that take input only, the desktop itself, this app's view on the glasses, and
+        a menu-like window over nine tenths of the Deck's screen or more (an overlay, in front of nothing that can be
+        seen). The panel, a window set to stay above, and menu-like windows are kept on top; a dialog goes with the
+        window it is for."""
+        root, parent = Window(), Window()
+        children, n = ctypes.c_void_p(), ctypes.c_uint()
+        if not x11.XQueryTree(self.dpy, self.root, ctypes.byref(root), ctypes.byref(parent), ctypes.byref(children), ctypes.byref(n)):
+            return
+        tops = list((Window * n.value).from_address(children.value)) if children.value and n.value else []
+        if children.value:
+            x11.XFree(children)
+        clients = self._longs(self.root, "_NET_CLIENT_LIST")
+        for c in clients:
+            if c not in self._frames:
+                self._frames[c] = self._frame_of(c) or c
+        for c in [c for c in self._frames if c not in clients]:
+            del self._frames[c]
+            self._window_facts.pop(c, None)
+        client_of = {f: c for c, f in self._frames.items()}
+        dx, dy, dw, dh = self.deck_rect
+        found = []
+        for w in reversed(tops):
+            a = self._attrs(w)
+            if a is None or a.map_state != IS_VIEWABLE or a.c_class != INPUT_OUTPUT or a.width < 1 or a.height < 1:
+                continue
+            x, y = a.x, a.y
+            wide, high = a.width + 2 * a.border_width, a.height + 2 * a.border_width
+            c = client_of.get(w)
+            if w == self._view_win or (c is not None and c == self._view_win):
+                continue
+            if c is None:
+                if a.override_redirect:
+                    # A window that manages itself: a menu, a tooltip. An overlay across the screen is not one.
+                    ix, iy = max(0, min(x + wide, dx + dw) - max(x, dx)), max(0, min(y + high, dy + dh) - max(y, dy))
+                    if ix * iy >= 0.9 * dw * dh:
+                        continue
+                # Else a frame the window manager has not listed an app for (seen under WSLg, whose list had one of
+                # two windows, 7 Dec 2026): still a window, where it is, with nothing more known of it.
+                found.append(windowdepth.DeskWindow(w, w, x, y, wide, high, bool(a.override_redirect)))
+                continue
+            facts = self._window_facts.get(c)
+            if facts is None or now - facts[0] > 0.5:
+                tf = self._longs(c, "WM_TRANSIENT_FOR")
+                facts = (now, set(self._longs(c, "_NET_WM_WINDOW_TYPE")), set(self._longs(c, "_NET_WM_STATE")),
+                         int(tf[0]) if tf else 0, self._shadow(c))
+                self._window_facts[c] = facts
+            _, types, state, transient, (l, r, t, b) = facts
+            if self.atoms["_NET_WM_WINDOW_TYPE_DESKTOP"] in types or self.atoms["_NET_WM_STATE_HIDDEN"] in state:
+                continue
+            if (l or r or t or b) and wide > l + r + 32 and high > t + b + 32:
+                x, y, wide, high = x + l, y + t, wide - l - r, high - t - b
+            on_top = self.atoms["_NET_WM_WINDOW_TYPE_DOCK"] in types or self.atoms["_NET_WM_STATE_ABOVE"] in state
+            found.append(windowdepth.DeskWindow(c, transient if transient in self._frames else c, x, y, wide, high, on_top))
+        with self.lock:
+            if found != self.desk_windows[1]:
+                self.desk_windows = (self.desk_windows[0] + 1, found)
 
     # ---- the list ----
     def _refresh_list(self):
