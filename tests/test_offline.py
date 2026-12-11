@@ -642,6 +642,19 @@ def test_recentre_brings_the_windows_middle_in_front():
     assert abs(S.angles(fwd)[0] - 30.0) < 0.5, S.angles(fwd)
 
 
+def test_deck_screen_with_the_app_windows():
+    # The Deck's own screen as a panel: always as Show: Deck screen; with App windows only when none is open, or beside
+    # them when "Deck screen with the app windows" is on. No XComposite: app windows cannot be shown, so the Deck screen.
+    from pocketxr.panels import deck_shown
+    assert deck_shown("deck", True, 0, False) and deck_shown("deck", True, 3, False)
+    assert deck_shown("apps", True, 0, False)  # nothing open: the Deck's screen rather than nothing, as before
+    assert not deck_shown("apps", True, 1, False) and not deck_shown("apps", True, 4, False)  # off: as before
+    assert deck_shown("apps", True, 1, True) and deck_shown("apps", True, 4, True)  # on: beside them
+    assert deck_shown("apps", False, 2, False)  # no XComposite
+    from pocketxr import app
+    assert app.DEFAULTS["deck_too"] is False  # off until asked for
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
