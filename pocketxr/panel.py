@@ -273,6 +273,8 @@ class Panel:
             self.space_buttons[cmd] = b
         self.switches = {}
         for key, title, sub in (("sbs_3d", N_("3D side by side"), N_("Each eye its own view: windows at a real depth")),
+                                ("window_depth", N_("Depth between windows"),
+                                 N_("The Deck screen in 3D: each window a little behind the one in front")),
                                 ("snap", N_("Snap windows together"), N_("Line up and dock as you move them")),
                                 ("locked", N_("Lock screens"), N_("Nothing moves or resizes; clicks still work")),
                                 ("cursor_follows_head", N_("Cursor follows head"), N_("Off: the cursor stays in the room")),
@@ -283,6 +285,9 @@ class Panel:
             s = Switch(sp.body, tr(title), tr(sub), lambda on, k=key: send(k, on))
             s.pack(fill="x", padx=2)
             self.switches[key] = s
+        # How much depth between windows (windowdepth.py), under its switch while that is on.
+        self.depth_amount = Stepper(sp.body, tr("How much depth"), tr("How far apart the windows are drawn."),
+                                    lambda step: send("window_depth_amount", step))
         # Text size, as Pocket XR for Mac's: for the PC screens a phone streams from this computer (readability.py)
         self.text_size = Stepper(sp.body, tr("Text size"), tr("Larger, still sharp, on the PC screens your phone shows."),
                                  lambda step: send("text_size", step))
@@ -478,6 +483,12 @@ class Panel:
         b.set(selected=rec)
         for k, s in self.switches.items():
             s.set(bool(st.get(k, k in ("cursor_follows_head", "sbs_3d"))))
+        if st.get("window_depth"):
+            if not self.depth_amount.winfo_ismapped():
+                self.depth_amount.pack(fill="x", padx=2, after=self.switches["window_depth"])
+            self.depth_amount.set(f"{round(st.get('window_depth_amount', 0.5) * 100)}%")
+        else:
+            self.depth_amount.pack_forget()
         ts = st.get("text_scale", 100)
         self.text_size.set(tr("Standard") if ts == 100 else f"{ts}%")
         self.host_screens.set(str(st.get("host_screens", 3)))

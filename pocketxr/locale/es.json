@@ -235,6 +235,10 @@
   "Switch view": "Cambiar de vista",
   "Nothing": "Nada",
   "What the buttons on your glasses do while Pocket XR has them. New: say how it works for you.": "Lo que hacen los botones de tus gafas mientras Pocket XR las usa. Nuevo: cuéntanos qué tal funciona.",
+  "Depth between windows": "Profundidad entre ventanas",
+  "The Deck screen in 3D: each window a little behind the one in front": "La pantalla del Deck en 3D: cada ventana un poco detrás de la que tiene delante",
+  "How much depth": "Cuánta profundidad",
+  "How far apart the windows are drawn.": "Cuánto se separan las ventanas en profundidad.",
   "Deck screen with the app windows": "Pantalla del Deck con las ventanas de apps",
   "The Deck's own screen as one more window beside them": "La pantalla del propio Deck como una ventana más junto a ellas"
 }

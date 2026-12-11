@@ -125,6 +125,13 @@ The control panel:
   own 1280x800 resolution, already lower than the 1440x810 Pocket XR for Mac and Windows use for this. In Steady
   6DoF the screen is drawn at exactly its own pixels. Off puts back what it changed (Deck screen or App windows, the
   screen's size and place, Steady's size). Not yet tried with glasses.
+- **Depth between windows**: off to start. On, with the Deck screen shown in 3D side by side, each window on it is
+  drawn a little behind the one in front of it, and the desktop behind them all, so the windows stand apart as things
+  at different distances do. The front window, the panel and menus stay at the screen's own distance; a maximised
+  window looks as it does without it. **How much depth** under it goes from 10% to 100%: about 2.5 pixels between
+  the eyes a level at 50%, 5 at the most. Pocket XR reads only where the windows are and their order (no titles,
+  nothing in them), about twenty times a second while it is on. Desktop Mode on X11 only: not in Gaming Mode, nor
+  with App windows, which are each their own window already. Not yet tried on a Deck or with glasses.
 - **Look at a window to bring it to the front.** In App windows, look at a window for a moment and it comes to
   the front on the Deck's screen, so touch, the trackpads and the keyboard work on it.
 - **Record**, in the Control Center and on the control panel: a 1080p video of exactly what you see, PC VR included,
@@ -392,6 +399,7 @@ glasses report helps just as much.
 ```bash
 python3 tests/test_offline.py   # checks that need no glasses or screen
 python3 tests/test_host.py      # the Deck host's parts that need no Deck
+python3 tests/check_window_depth_gl.py   # Depth between windows drawn off screen and measured (needs X and OpenGL)
 native/host/build.sh            # the host's programs (in WSL Ubuntu or Linux)
 ./make-release.sh               # dist/pocket-xr-deck.tar.gz
 ```

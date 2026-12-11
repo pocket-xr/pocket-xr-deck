@@ -21,11 +21,14 @@ from . import look as L
 from . import readability
 from . import text
 from . import ui
+from . import windowdepth as WD
 from .i18n import tr
 from .gl import (GL_BLEND, GL_LINEAR, GL_LINE_LOOP, GL_ONE_MINUS_SRC_ALPHA, GL_QUADS, GL_RGBA, GL_BGRA,
                  GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_TEXTURE_MIN_FILTER, GL_UNSIGNED_BYTE, gl)
 
 GL_ONE = 1
+GL_FLOAT = 0x1406
+GL_VERTEX_ARRAY, GL_COLOR_ARRAY, GL_TEXTURE_COORD_ARRAY = 0x8074, 0x8076, 0x8078
 GL_SRC_ALPHA = 0x0302
 GL_QUAD_STRIP = 0x0008
 DIM_BEHIND = 0.9  # windows not in focus dim slightly (Light on glass)
@@ -86,9 +89,17 @@ class Item:
         self.action, self.arg, self.label, self.on, self.kind = action, arg, label, on, kind
 
 
+def _array_calls():
+    """OpenGL's calls for drawing from arrays, which only Depth between windows uses."""
+    for name in ("glVertexPointer", "glTexCoordPointer", "glColorPointer"):
+        getattr(gl, name).argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.c_void_p]
+    gl.glDrawArrays.argtypes = [ctypes.c_uint, ctypes.c_int, ctypes.c_int]
+
+
 class SpaceView:
     def __init__(self, app):
         gl.glScalef.argtypes = [ctypes.c_float] * 3
+        _array_calls()
         self.app = app
         self.log = app.log
         self.store = S.Store(app.space_path)
@@ -124,6 +135,12 @@ class SpaceView:
         self.cursor_world = None  # (yaw, pitch) in the room, with "Cursor follows head" off
         self.bring_back = 0.0
         self.room_motion = (0.0, 0.0)
+        # Depth between windows (windowdepth.py), set by the app before each frame with two eyes' pictures: None, or
+        # (the Deck screen's windows front first, the level each is drawn at now, the desktop's, how much depth,
+        # half the eyes' distance apart in metres).
+        self.window_depth = None
+        # (the windows it was cut for, the screen it was cut for, the pieces), kept until either changes
+        self._depth_cut = (None, None, None)
 
     # ---------- textures ----------
     def _tex(self, key, make):
@@ -839,7 +856,12 @@ class SpaceView:
                 gl.glTranslatef(0.0, 0.0, pose.distance)
             if (focused and multi) or held:
                 self._halo(pose, L.HELD if held else L.ACCENT, HALO_ALPHA * dim_cc * k)
-            self._surface(pose, texture_of(p), dim)
+            tid = texture_of(p)
+            depth = self.window_depth if (p.key == "deck" and tid and p.w > 0 and self.window_depth and self.window_depth[0]) else None
+            if depth:
+                self._depth_surface(pose, tid, dim, depth, (p.w, p.h))
+            else:
+                self._surface(pose, tid, dim)
             self._rim(pose, (L.HELD[:3] + (0.9,)) if held else (L.RIM_FOCUS if focused else L.RIM), k * dim_cc)
             seen = self.ctl_seen.get(p.key)
             if seen is not None:
@@ -852,7 +874,14 @@ class SpaceView:
                 u, v = p.pointer[0] / p.w, p.pointer[1] / p.h
                 x, f = S.column(pose, u)
                 y = (0.5 - v) * pose.height_m()
+                if depth:
+                    # With Depth between windows the pointer is as far back as the window it is over.
+                    far = WD.scale(WD.level_at(depth[0], depth[1], depth[2], u, v), depth[3], pose.distance)
+                    gl.glPushMatrix()
+                    gl.glScalef(far, far, far)
                 self._marks(x, y, -f + 0.004, pose.distance, 1.0, 0.0, 1.0, L.INK[:3], False)
+                if depth:
+                    gl.glPopMatrix()
             gl.glPopMatrix()
         if self.fit and self.drag and self.drag["key"] in self.poses:
             q = self.poses[self.drag["key"]].copy()
@@ -930,6 +959,103 @@ class SpaceView:
             gl.glTexCoord2f(u, vt); gl.glVertex3f(x, hh - ins, -f)  # noqa: E702
         gl.glEnd()
         gl.glDisable(GL_TEXTURE_2D)
+
+    def _depth_surface(self, pose, tex, dim, depth, size):
+        """The Deck's screen with Depth between windows: the picture cut into what each level shows (WD.pieces), the
+        desktop first and then its windows from the back to the front, each drawn as many times further from the head
+        (the origin, the eyes either side of it) as its level says. From the middle of the head it covers what it
+        covered; each eye sees it shifted. size is the picture's, in pixels.
+
+        The pieces are made into arrays once, when the windows or the screen's shape change, and drawn from them: made
+        point by point each frame, a desktop with six windows took 4 to 9 ms an eye (measured, 7 Dec 2026)."""
+        layers, levels, desktop, amount, eye_m = depth
+        made_for = (round(pose.distance, 4), round(pose.wdeg, 4), round(pose.hdeg, 4), round(pose.curve, 4), amount, size)
+        # The app gives the same list until the windows change. It is kept here, so no later list can be taken for it.
+        if self._depth_cut[0] is not layers or self._depth_cut[1] != made_for:
+            self._depth_cut = (layers, made_for, self._depth_arrays(pose, layers, amount, eye_m, size))
+        made = self._depth_cut[2]
+        if made["dim"] != dim:
+            # The picture carried on under a window's edge has its own light at each point, times the screen's now.
+            made["colours"] = (ctypes.c_float * (3 * len(made["lights"])))(*[l * dim for l in made["lights"] for _ in range(3)])
+            made["dim"] = dim
+        gl.glEnable(GL_TEXTURE_2D)
+        gl.glBindTexture(GL_TEXTURE_2D, tex)
+        gl.glEnableClientState(GL_VERTEX_ARRAY)
+        gl.glEnableClientState(GL_TEXTURE_COORD_ARRAY)
+        for which, first, count, under_first, under_count in made["levels"]:
+            far = WD.scale(desktop if which < 0 else levels[which], amount, pose.distance)
+            gl.glPushMatrix()
+            gl.glScalef(far, far, far)
+            if count:
+                gl.glColor3f(dim, dim, dim)
+                gl.glVertexPointer(3, GL_FLOAT, 0, made["points"])
+                gl.glTexCoordPointer(2, GL_FLOAT, 0, made["picture"])
+                gl.glDrawArrays(GL_QUADS, first, count)
+            if under_count:
+                gl.glEnableClientState(GL_COLOR_ARRAY)
+                gl.glVertexPointer(3, GL_FLOAT, 0, made["under_points"])
+                gl.glTexCoordPointer(2, GL_FLOAT, 0, made["under_picture"])
+                gl.glColorPointer(3, GL_FLOAT, 0, made["colours"])
+                gl.glDrawArrays(GL_QUADS, under_first, under_count)
+                gl.glDisableClientState(GL_COLOR_ARRAY)
+            gl.glPopMatrix()
+        gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
+        gl.glDisableClientState(GL_VERTEX_ARRAY)
+        gl.glDisable(GL_TEXTURE_2D)
+
+    def _depth_arrays(self, pose, layers, amount, eye_m, size):
+        """The screen's pieces as arrays to draw from: for each level, back to front, its pieces of the picture as it
+        is, and those carried on under a nearer window's edge (which have a light of their own at each point). A piece
+        is a strip across the window's columns between its left and right edges, its top and bottom brought in at the
+        screen's round corners as _surface does."""
+        W, H = pose.width_m(), pose.height_m()
+        # As far under a nearer window's edge as the deepest level could ever show.
+        rx = WD.reach(WD.MAX_LEVELS, amount, pose.distance, W, eye_m)
+        cut = WD.pieces(layers, rx, rx * W / H, WD.CLEAR_PX / size[0], WD.CLEAR_PX / size[1])
+        geo = S.curve_geometry(pose)
+        cols = self._columns(pose, geo)
+        at = {}
+
+        def column(u):
+            c = at.get(u)
+            if c is None:
+                x, f = S.column(pose, u, geo)
+                c = at[u] = (x, f, self._inset(pose, u) / H)
+            return c
+
+        points, picture, under_points, under_picture, lights, levels = [], [], [], [], [], []
+        for which, found in cut:
+            first, under_first = len(points) // 3, len(under_points) // 3
+            for p in found:
+                if p.x1 <= p.x0 or p.y1 <= p.y0:
+                    continue
+                carried = (p.tx0, p.ty0, p.tx1, p.ty1) != (p.x0, p.y0, p.x1, p.y1)
+                v, t = (under_points, under_picture) if carried else (points, picture)
+                before = None
+                for u in [p.x0] + [u for u in cols if p.x0 < u < p.x1] + [p.x1]:
+                    x, f, ins = column(u)
+                    vt, vb = max(p.y0, ins), min(p.y1, 1 - ins)
+                    if vb < vt:
+                        vt = vb = min(max((vt + vb) / 2, p.y0), p.y1)
+                    k = (u - p.x0) / (p.x1 - p.x0)
+                    tu = p.tx0 + k * (p.tx1 - p.tx0)
+                    light = p.left + k * (p.right - p.left)
+                    here = []
+                    for vv in (vb, vt):
+                        j = (vv - p.y0) / (p.y1 - p.y0)
+                        here.append((x, (0.5 - vv) * H, -f, tu, p.ty0 + j * (p.ty1 - p.ty0), light * (p.top + j * (p.bottom - p.top))))
+                    if before is not None:
+                        for c in (before[0], before[1], here[1], here[0]):  # round the four corners of one quad
+                            v += c[0:3]
+                            t += c[3:5]
+                            if carried:
+                                lights.append(c[5])
+                    before = here
+            levels.append((which, first, len(points) // 3 - first, under_first, len(under_points) // 3 - under_first))
+        F = ctypes.c_float
+        return {"levels": levels, "points": (F * len(points))(*points), "picture": (F * len(picture))(*picture),
+                "under_points": (F * len(under_points))(*under_points), "under_picture": (F * len(under_picture))(*under_picture),
+                "lights": lights, "colours": None, "dim": None}
 
     def _outline(self, pose, grow=0.0, z=0.002):
         geo = S.curve_geometry(pose)

@@ -30,6 +30,7 @@ from . import pcvr as pcvrmod
 from .pcscreens import PcScreens
 from .host import screens as host_screens
 from . import settingsctl
+from . import windowdepth
 from .i18n import tr
 from .recorder import Recorder
 from .settingsctl import SettingsControl
@@ -47,6 +48,9 @@ DEFAULTS = {"view": "3dof", "source": "deck", "deck_too": False, "distance": 2.0
             "snap": False, "locked": False, "cursor_speed": 5, "curve_default": 0.0, "cursor_follows_head": True, "sbs_3d": True,
             "viture_tracking": None, "steady_gap_px": STEADY_GAP_DEFAULT_PX,
             "readability": False, "readability_saved": None,
+            # Depth between windows (windowdepth.py): on the Deck's screen in 3D, each window a little behind the one
+            # in front of it. Off at first.
+            "window_depth": False, "window_depth_amount": windowdepth.DEFAULT_AMOUNT,
             "text_scale": 100,  # Text size (readability.py): the PC screens a phone streams from this computer
             host_screens.SETTING: host_screens.DEFAULT,  # how many PC screens a phone can open here (pocketxr/host)
             "keys": {}}  # keys.py: {"recentre": "KEY_STOPCD", ...} over its defaults
@@ -59,6 +63,7 @@ GONE_GRACE_S = 12.0
 DEV = os.environ.get("POCKETXR_DEV") == "1"
 LOOK_DWELL_S = 0.6
 FOV_V_DEG = 38.0  # the Aura's picture, vertical, per eye (about 70 degrees diagonal)
+EYE_M = 0.032  # each eye this far to its side of the middle of the head, metres (64 mm between them)
 
 
 # Show a PC is for glasses plugged into this machine (English only for now, as the PC screens' other lines).
@@ -87,6 +92,7 @@ def load_settings():
     except (OSError, ValueError):
         pass
     s["steady_gap_px"] = steady_gap_px(s["steady_gap_px"])  # a hand-edited settings.json: kept in 0 to 120
+    s["window_depth_amount"] = windowdepth.amount(s["window_depth_amount"])  # and this one in 0.1 to 1
     return s
 
 
@@ -140,6 +146,7 @@ class App:
         self.window = None
         self.ctx = None
         self.textures = {}
+        self._depth = None  # Depth between windows: the Deck screen's windows as last cut, and their levels
         self.head = None
         self.reader = None
         self.control = None
@@ -648,8 +655,14 @@ class App:
             self.space.import_layouts()
         elif cmd == "record_saved":  # from the recorder's thread, through the event queue
             self._record_saved(value)
-        elif cmd in ("snap", "locked", "cursor_follows_head", "sbs_3d"):
+        elif cmd in ("snap", "locked", "cursor_follows_head", "sbs_3d", "window_depth"):
             self.set_setting(cmd, bool(value))
+            if cmd == "window_depth":
+                self.log(f"depth between windows: {'on' if value else 'off'}")
+        elif cmd == "window_depth_amount":
+            self.settings["window_depth_amount"] = windowdepth.amount(
+                self.settings["window_depth_amount"] + windowdepth.AMOUNT_STEP * int(value))
+            save_settings(self.settings)
         elif cmd == "deck_too":
             self.set_deck_too(value)
         elif cmd == "readability":
@@ -945,6 +958,8 @@ class App:
             "steady_ok": bool(g and g.steady_6dof),
             "flat": self._flat(),
             "steady_gap_px": self.settings["steady_gap_px"],
+            "window_depth": bool(self.settings.get("window_depth")),
+            "window_depth_amount": self.settings["window_depth_amount"],
             "text_scale": readability.text_scale_of(self.settings.get("text_scale", 100)),
             "host_screens": host_screens.count_of(self.settings.get(host_screens.SETTING, host_screens.DEFAULT)),
             "viture": bool(g and g.family == "viture"),
@@ -1046,6 +1061,7 @@ class App:
 
     def _draw_flat(self, panels, w, h):
         """Steady mode: panels side by side across the glasses' canvas, drawn flat; the glasses hold the canvas."""
+        self.space.window_depth = self._window_depth((), False, 0.0)  # one picture: no depth, and the windows not read
         gl.glViewport(0, 0, w, h)
         gl.glMatrixMode(GL_PROJECTION)
         gl.glLoadIdentity()
@@ -1061,7 +1077,7 @@ class App:
 
     def _draw_space(self, panels, w, h, now):
         sbs = w >= 3 * h
-        eyes = [(-0.032, 0, w // 2), (0.032, w // 2, w // 2)] if sbs else [(0.0, 0, w)]
+        eyes = [(-EYE_M, 0, w // 2), (EYE_M, w // 2, w // 2)] if sbs else [(0.0, 0, w)]
         view = self.head.view() if self.head else (1.0, 0.0, 0.0, 0.0)
         m = (ctypes.c_float * 16)(*fusion.matrix(fusion.qconj(view)))
         pc = self.pcvr
@@ -1075,6 +1091,7 @@ class App:
             if pc.tick(view) == "leave":
                 self.stop_pcvr()
         g = self.capture.glasses_rect
+        self.space.window_depth = self._window_depth(panels, sbs and pc is None, now)
         self.space.frame(now, view, panels, (g[2], g[3]) if g else None, live and self.capture.pointer_on_glasses)
         self._edge_recentre(now)
         tex = lambda p: (self.textures.get(p.key) or (None,))[0]  # noqa: E731
@@ -1096,6 +1113,31 @@ class App:
                 th = tv * vw / h
                 pc.draw_eye(0 if (not sbs or vx == 0) else 1, view, (-th, th, tv, -tv), (vx, 0, vw, h))
         self._edge_fade(w, h, sbs)
+
+    def _window_depth(self, panels, two_eyes, now):
+        """Depth between windows for this frame (spaceview's window_depth): the Deck screen's windows and the level each
+        is drawn at now. None while it is off, with one picture for both eyes (2D: there is nothing to see it by),
+        with no Deck screen shown, or where the windows cannot be read (not X11); then they are not looked at either."""
+        deck = next((p for p in panels if p.key == "deck" and p.frame is not None and p.w > 0), None)
+        on = bool(two_eyes and deck is not None and self.settings.get("window_depth") and hasattr(self.capture, "desk_windows"))
+        if hasattr(self.capture, "want_windows"):
+            self.capture.want_windows = on
+        if not on:
+            self._depth = None
+            return None
+        serial, windows = self.capture.desk_windows
+        cut_for = (serial, deck.root_x, deck.root_y, deck.w, deck.h)
+        if self._depth is None:
+            self._depth = {"for": None, "layers": [], "levels": windowdepth.Levels(), "at": now}
+        d = self._depth
+        if d["for"] != cut_for:
+            # A new list each time the windows change: the Space cuts the picture again when it sees one.
+            d["for"] = cut_for
+            d["layers"] = windowdepth.layers(windows, deck.root_x, deck.root_y, deck.w, deck.h)
+        # No more than a quarter of a second at once: after a pause the windows do not jump.
+        levels, desktop = d["levels"].step(d["layers"], min(max(now - d["at"], 0.0), 0.25))
+        d["at"] = now
+        return (d["layers"], levels, desktop, self.settings["window_depth_amount"], EYE_M)
 
     def _edge_fade(self, w, h, sbs):
         """EdgeFade "Soft", Pocket XR's default: a smooth fade to black at each eye's edges (96 px outer, 48 inner,
