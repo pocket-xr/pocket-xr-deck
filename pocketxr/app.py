@@ -44,7 +44,7 @@ ACCENT = (0x5A / 255, 0x93 / 255, 1.0)
 GL_LINEAR_MIPMAP_LINEAR = 0x2703
 GL_TEXTURE_MAX_ANISOTROPY = 0x84FE  # EXT_texture_filter_anisotropic, core in GL 4.6 (Mesa on the Deck)
 
-DEFAULTS = {"view": "3dof", "source": "deck", "distance": 2.0, "scale": 1.0, "canvas_scale": 0.8, "look": True,
+DEFAULTS = {"view": "3dof", "source": "deck", "deck_too": False, "distance": 2.0, "scale": 1.0, "canvas_scale": 0.8, "look": True,
             "snap": False, "locked": False, "cursor_speed": 5, "curve_default": 0.0, "cursor_follows_head": True, "sbs_3d": True,
             "viture_tracking": None, "steady_gap_px": STEADY_GAP_DEFAULT_PX,
             "readability": False, "readability_saved": None,
@@ -199,6 +199,7 @@ class App:
             from .mutter import MutterCapture
             self.capture = MutterCapture(log=self.log)
             self.capture.source = self.settings["source"]
+            self.capture.deck_too = bool(self.settings.get("deck_too"))
             self.capture.start()
             self.capture.ready.wait(10)
             if self.capture.failed:
@@ -217,6 +218,7 @@ class App:
             deck_rect = (deck[2], deck[3], deck[4], deck[5]) if deck else (0, 0, 1280, 800)
             self.capture = XCapture(deck_rect, log=self.log)
             self.capture.source = self.settings["source"]
+            self.capture.deck_too = bool(self.settings.get("deck_too"))
             self.capture.install_handler()
             self.capture.start()
         self.recorder = Recorder(self.log, on_saved=lambda path: self.events.put(("panel", "record_saved", path)))
@@ -661,6 +663,8 @@ class App:
             self.settings["window_depth_amount"] = windowdepth.amount(
                 self.settings["window_depth_amount"] + windowdepth.AMOUNT_STEP * int(value))
             save_settings(self.settings)
+        elif cmd == "deck_too":
+            self.set_deck_too(value)
         elif cmd == "readability":
             self.set_readability(value)
         elif cmd == "look":
@@ -753,6 +757,16 @@ class App:
             self.space.drag = None
             self.space.resize = None
             self.space.adjust_all = None
+
+    def set_deck_too(self, on):
+        """Deck screen with the app windows: with Show: App windows, the Deck's own screen is one more window beside
+        them (xcapture.py). The app windows live on the glasses' own output, so without it the Deck's screen itself,
+        with this control panel on it, is not in the glasses."""
+        on = bool(on)
+        self.settings["deck_too"] = on
+        save_settings(self.settings)
+        self.capture.deck_too = on
+        self.log(f"deck screen with the app windows: {'on' if on else 'off'} (Show: {self.settings['source']})")
 
     def set_readability(self, on):
         """Readability (readability.py): the Deck screen alone, 30 degrees wide, about one pixel to one glasses pixel.
@@ -936,6 +950,7 @@ class App:
             "cursor_follows_head": self.settings.get("cursor_follows_head", True),
             "sbs_3d": self.settings.get("sbs_3d", True),
             "readability": bool(self.settings.get("readability")),
+            "deck_too": bool(self.settings.get("deck_too")),
             "sbs_ok": bool(g and g.control_link),
             "pcvr": self.pcvr is not None,
             "pc_screens": self.pcscreens.open_count(),

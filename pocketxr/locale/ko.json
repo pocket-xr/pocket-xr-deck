@@ -238,5 +238,7 @@
   "Depth between windows": "창 사이의 깊이",
   "The Deck screen in 3D: each window a little behind the one in front": "3D의 Deck 화면: 창마다 앞의 창보다 조금 뒤에 보여요",
   "How much depth": "깊이 정도",
-  "How far apart the windows are drawn.": "창들을 앞뒤로 얼마나 띄울지예요."
+  "How far apart the windows are drawn.": "창들을 앞뒤로 얼마나 띄울지예요.",
+  "Deck screen with the app windows": "앱 창과 함께 Deck 화면",
+  "The Deck's own screen as one more window beside them": "Deck 자체 화면을 창 하나로 옆에 더 보여요"
 }

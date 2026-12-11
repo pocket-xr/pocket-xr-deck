@@ -238,5 +238,7 @@
   "Depth between windows": "Profundidad entre ventanas",
   "The Deck screen in 3D: each window a little behind the one in front": "La pantalla del Deck en 3D: cada ventana un poco detrás de la que tiene delante",
   "How much depth": "Cuánta profundidad",
-  "How far apart the windows are drawn.": "Cuánto se separan las ventanas en profundidad."
+  "How far apart the windows are drawn.": "Cuánto se separan las ventanas en profundidad.",
+  "Deck screen with the app windows": "Pantalla del Deck con las ventanas de apps",
+  "The Deck's own screen as one more window beside them": "La pantalla del propio Deck como una ventana más junto a ellas"
 }

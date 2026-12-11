@@ -238,5 +238,7 @@
   "Depth between windows": "窗口之间的深度",
   "The Deck screen in 3D: each window a little behind the one in front": "3D 下的 Deck 屏幕：每个窗口比前面的窗口略靠后",
   "How much depth": "深度大小",
-  "How far apart the windows are drawn.": "窗口之间前后拉开多远。"
+  "How far apart the windows are drawn.": "窗口之间前后拉开多远。",
+  "Deck screen with the app windows": "应用窗口旁同时显示 Deck 屏幕",
+  "The Deck's own screen as one more window beside them": "把 Deck 自己的屏幕作为多一个窗口放在旁边"
 }

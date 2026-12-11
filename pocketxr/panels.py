@@ -5,6 +5,18 @@ Shared by xcapture.py (X11) and mutter.py (GNOME on Wayland), without loading X1
 import time
 
 
+def deck_shown(source, composite, app_windows, deck_too):
+    """Whether the Deck's own screen is one of the panels.
+
+    Always with Show: Deck screen, and where app windows cannot be shown one by one (no XComposite). With Show: App
+    windows it is there when no app window is open (rather than nothing), and beside them when "Deck screen with the
+    app windows" is on: the windows live on the glasses' own output there, so without it the Deck's screen itself is
+    not in the glasses at all (what "This Mac's screen in the glasses" is on the Mac)."""
+    if source == "deck" or not composite:
+        return True
+    return app_windows == 0 or bool(deck_too)
+
+
 class Frame:
     """One picture: BGRA bytes, width, height, and a number that changes with each new picture."""
     __slots__ = ("data", "w", "h", "serial")

@@ -238,5 +238,7 @@
   "Depth between windows": "Глубина между окнами",
   "The Deck screen in 3D: each window a little behind the one in front": "Экран Deck в 3D: каждое окно чуть дальше того, что перед ним",
   "How much depth": "Сколько глубины",
-  "How far apart the windows are drawn.": "Насколько окна разнесены по глубине."
+  "How far apart the windows are drawn.": "Насколько окна разнесены по глубине.",
+  "Deck screen with the app windows": "Экран Deck вместе с окнами приложений",
+  "The Deck's own screen as one more window beside them": "Собственный экран Deck как ещё одно окно рядом с ними"
 }

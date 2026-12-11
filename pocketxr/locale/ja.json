@@ -238,5 +238,7 @@
   "Depth between windows": "ウィンドウ間の奥行き",
   "The Deck screen in 3D: each window a little behind the one in front": "3D の Deck の画面：各ウィンドウを手前のものより少し奥に",
   "How much depth": "奥行きの量",
-  "How far apart the windows are drawn.": "ウィンドウを前後にどれだけ離すか。"
+  "How far apart the windows are drawn.": "ウィンドウを前後にどれだけ離すか。",
+  "Deck screen with the app windows": "アプリのウィンドウと一緒に Deck 画面",
+  "The Deck's own screen as one more window beside them": "Deck 自身の画面を、もう 1 つのウィンドウとして並べて表示"
 }
