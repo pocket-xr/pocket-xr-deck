@@ -96,9 +96,10 @@ def gaming_off(settings):
 # has one scale for every screen, and GNOME on Ubuntu shows only the main screen, which Pocket XR does not make.
 NORMAL_SCREEN = (1920, 1080)
 READABILITY_SCREEN = (1440, 810)
-TEXT_SCALES = (100, 125, 150)
+TEXT_SCALES = (100, 125, 150, 175, 200)
 TEXT_SCALE_KEY = "text_scale"
 SCALE_MAX = 3.0
+HIDPI_MIN_LOGICAL_WIDTH = 1280.0
 
 
 def text_scale_of(value):
@@ -125,12 +126,15 @@ def label(text_scale):
 
 def host_scale(width, readability_on, text_scale):
     """KWin's scale for a PC screen [width] pixels wide: Readability lays it out READABILITY_SCREEN wide, else Text
-    size draws everything larger by its scale. 1 (none) at Standard; never below 1, so a small screen is not made
-    smaller; rounded to 1/120, the steps Wayland's fractional scaling uses."""
+    size draws everything larger by its scale (keeping logical width >= 1280 px for HiDPI 175%/200% modes so
+    2560x1600 @ 200% renders exact 2:1 integer HiDPI 1280x800 while 1920x1200 cleanly caps to 1.5 -> 1280x800)."""
     if readability_on:
         s = float(width) / READABILITY_SCREEN[0]
     else:
-        s = text_scale_of(text_scale) / 100.0
+        requested = text_scale_of(text_scale)
+        s = requested / 100.0
+        if requested > 150 and width > 0:
+            s = min(s, float(width) / HIDPI_MIN_LOGICAL_WIDTH)
     s = max(1.0, min(SCALE_MAX, s))
     return round(round(s * 120) / 120.0, 4)
 
