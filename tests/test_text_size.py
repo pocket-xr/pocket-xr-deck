@@ -38,6 +38,9 @@ class HostScale(unittest.TestCase):
         self.assertEqual(R.host_scale(2560, False, 200), 2.0)
         self.assertEqual(R.host_scale(1920, False, 200), 1.5)
         self.assertEqual(R.host_scale(2560, False, 175), 1.75)
+        self.assertEqual(R.host_scale(1600, False, 200), 1.5)
+        self.assertEqual(R.host_scale(1600, False, 175), 1.5)
+        self.assertEqual(R.host_scale(0, False, 200), 2.0)
 
     def test_readability_takes_its_place(self):
         s = R.host_scale(1920, True, 150)
