@@ -1,5 +1,33 @@
 # Changes
 
+## 0.7.30 (25 Dec 2026)
+
+- **Smoother PC screens at 60 Hz.** When this computer sends a PC screen to a phone, it waited a full frame after
+  preparing each picture, so a 60 Hz screen could never reach 60 pictures a second. The wait now counts from the start
+  of each picture. This matters most on iPhone and iPad, which always ask for 60 Hz. Contributed by Jinx-IV.
+- **Text size goes up to 200%.** Text size has two new steps, 175% and 200%, for large PC screens such as 2560x1600. On
+  screens 1920 wide or narrower they stay at 150%, so windows still fit. KDE Plasma on Wayland only, as before.
+  Contributed by Jinx-IV.
+- **Launcher and Control Center from any window.** Two new buttons in the row above each window open them, so they can
+  be reached from the glasses without the Deck's back buttons. Contributed by corvusmod.
+- **More in the Control Center.** The one in the glasses now has the control panel's main options too: Deck screen or App
+  windows, depth, Readability, Text size, how many PC screens a phone can open and the Luma Ultra's head tracking. Contributed by
+  corvusmod.
+- **Turn off the computer screen.** A new Control Center switch on X11 desktops makes the computer's own screen black
+  while the glasses stay on. It comes back when you turn the switch off, unplug the glasses or quit. Contributed by
+  corvusmod.
+- **Unplugging and plugging back in.** The Control Center and launcher should no longer come back white. On a VITURE
+  Luma Ultra, head tracking through XR Linux Driver should start again and the lenses should no longer stay black.
+  Contributed by corvusmod.
+- **Easier to leave the Space with the pointer.** On X11 desktops with Deck screen, a small push past the left edge takes
+  the pointer back to the desktop, with Cursor follows head on or off. On a Steam Deck the push stays longer, as its
+  trackpad overshoots easily. Contributed by corvusmod.
+- **Quiet phone connections end sooner.** A secure connection from a phone that goes silent is let go after 15 seconds
+  instead of 150. Pairing still waits for your PIN as long as before. Contributed by Jinx-IV.
+
+Tried only by the contributors. Jinx-IV streamed PC screens at 2560x1600 from a Linux PC on Wayland, with 200% text to an
+XREAL Aura. corvusmod used a Luma Ultra on Linux Mint 22.3 (X11). Not yet tried on a Steam Deck.
+
 ## 0.7.29 (19 Dec 2026)
 
 - **Head tracking and 6DoF for the VITURE Luma Ultra on Linux.** The Luma Ultra has no HID interface, so Pocket XR's

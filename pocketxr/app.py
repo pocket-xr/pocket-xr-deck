@@ -986,7 +986,7 @@ class App:
         save_settings(self.settings)
 
     def set_text_size(self, step):
-        """Text size, as Pocket XR for Mac's: Standard, 125% or 150%, one step at a time. For the PC screens a phone
+        """Text size: Standard, 125%, 150%, 175% or 200%, one step at a time. For the PC screens a phone
         streams from this computer (readability.host_scale), from the next one made; Readability takes its place."""
         scales = readability.TEXT_SCALES
         old = readability.text_scale_of(self.settings.get("text_scale", 100))
@@ -995,7 +995,7 @@ class App:
             return
         self.settings["text_scale"] = new
         save_settings(self.settings)
-        w, h = readability.screen_size(new)
+        w, h = readability.screen_size(min(new, 150))  # 175% and 200% stay at 150% on a 1920 wide screen (host_scale)
         self.log(f"text size: {old}% -> {new}%, PC screens laid out at {w}x{h} (at 1920x1080) from the next one"
                  + (", once Readability is off" if self.settings.get("readability") else ""))
 
