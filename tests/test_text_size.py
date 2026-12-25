@@ -14,7 +14,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 class MacSizes(unittest.TestCase):
     def test_same_as_the_mac(self):
-        self.assertEqual(R.TEXT_SCALES, (100, 125, 150))
+        self.assertEqual(R.TEXT_SCALES, (100, 125, 150, 175, 200))
         self.assertEqual(R.screen_size(100), (1920, 1080))  # "Standard is 1920 x 1080"
         self.assertEqual(R.screen_size(125), (1536, 864))  # "125% is 1536 x 864"
         self.assertEqual(R.screen_size(150), (1280, 720))  # "150% is 1280 x 720"
@@ -35,6 +35,12 @@ class HostScale(unittest.TestCase):
         self.assertEqual(R.host_scale(1920, False, 100), 1.0)
         self.assertEqual(R.host_scale(1920, False, 125), 1.25)
         self.assertEqual(R.host_scale(1920, False, 150), 1.5)
+        self.assertEqual(R.host_scale(2560, False, 200), 2.0)
+        self.assertEqual(R.host_scale(1920, False, 200), 1.5)
+        self.assertEqual(R.host_scale(2560, False, 175), 1.75)
+        self.assertEqual(R.host_scale(1600, False, 200), 1.5)
+        self.assertEqual(R.host_scale(1600, False, 175), 1.5)
+        self.assertEqual(R.host_scale(0, False, 200), 2.0)
 
     def test_readability_takes_its_place(self):
         s = R.host_scale(1920, True, 150)
