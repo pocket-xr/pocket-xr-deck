@@ -57,6 +57,10 @@ from URL** and enter:
 https://github.com/pocket-xr/pocket-xr-deck/releases/latest/download/pocket-xr-decky.zip
 ```
 
+Or download [pocket-xr-decky.zip](https://github.com/pocket-xr/pocket-xr-deck/releases/latest/download/pocket-xr-decky.zip)
+first, choose **Install Plugin from ZIP File** under **Developer** and pick the downloaded file (suggested by Pierre
+Zammit).
+
 To remove it: `~/.local/share/pocket-xr-deck/uninstall.sh`
 
 ### Ubuntu and other Linux
@@ -189,10 +193,13 @@ picture, your games and Steam's menus, as a big screen held still in front of yo
   as you lean and move around, in 6DoF.
 - **Off**: the picture as it is, moving with your head.
 
-Change them in **Quick Access, Decky, Pocket XR**, which also has the screen's **size**, its **curve**, **Readability**
-and **Recentre**. Without
-Decky, use the back buttons: **hold L4** to recentre, **hold R4** to switch between the screen in space and Steady
-(or off, on glasses without Steady). A quick tap still reaches your game.
+Change them in **Quick Access, Decky, Pocket XR**, which also has the screen's **size**, its **curve**, **Feathered
+edges**, **Readability** and **Recentre**. Without Decky, use the back buttons: **hold L4** to recentre, **hold R4** to
+switch between the screen in space and Steady (or off, on glasses without Steady). A quick tap still reaches your game.
+
+**Feathered edges**, a slider in Quick Access for Screen in space: fades the screen to black at its edges. All the way
+left is off, as it starts, and further right fades more. The pointer stays visible at the edges. Asked for by Pierre
+Zammit. Checked by tests; not yet tried on a Deck.
 
 **Stick clicks**, in every game with no Steam Input setup (on the Deck's own controller): **hold L3** for a second to
 recentre, **hold R3** to switch the view, and **click L3 three times** to calibrate; the calibration starts 5 seconds

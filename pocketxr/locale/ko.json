@@ -225,6 +225,8 @@
   "With the screen in space, hides gamescope's own arrow, which moves with your head and is not where clicks land. Pocket XR's pointer stays.": "화면을 공간에 둘 때, 머리와 함께 움직이고 클릭되는 곳에 있지 않은 gamescope 자체 화살표를 숨겨요. Pocket XR 포인터는 그대로예요.",
   "Drift trim": "드리프트 보정",
   "If the screen creeps slowly sideways while you hold still, move this toward where it should be: left of 0 if it creeps right, right of 0 if it creeps left. Degrees a minute.": "가만히 있는데 화면이 천천히 옆으로 밀리면, 원래 있어야 할 쪽으로 이것을 옮기세요. 오른쪽으로 밀리면 0보다 왼쪽, 왼쪽으로 밀리면 0보다 오른쪽. 단위는 도/분입니다.",
+  "Feathered edges": "가장자리 흐리기",
+  "Fades the screen to black at its edges. 0 % is off.": "화면 가장자리를 검은색으로 서서히 흐리게 합니다. 0 %는 끔입니다.",
   "Picture brightness": "화면 밝기",
   "Dims the whole picture on the glasses, for a dark room or a film. 100 % is the picture as it is.": "안경에 보이는 화면 전체를 어둡게 해요. 어두운 방이나 영화에 좋아요. 100 %는 화면 그대로예요.",
   "Menu button": "메뉴 버튼",

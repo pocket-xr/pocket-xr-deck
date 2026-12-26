@@ -47,6 +47,9 @@ type Status = {
   brightness_line?: string;
   glasses_buttons_label?: string;
   glasses_buttons_line?: string;
+  feather?: number; // percent: the screen fades to black at its edges, 0 off
+  feather_label?: string;
+  feather_line?: string;
   picture_brightness?: number; // percent: the whole picture dimmed by Pocket XR's effect (0.7.21)
   picture_brightness_range?: number[];
   picture_brightness_label?: string;
@@ -234,6 +237,22 @@ function Content() {
             }}
           />
         </PanelSectionRow>
+        {st?.feather_label ? (
+          <PanelSectionRow>
+            <SliderField
+              label={st.feather_label}
+              description={st.feather_line}
+              value={st.feather ?? 0}
+              min={0}
+              max={100}
+              step={5}
+              showValue
+              valueSuffix="%"
+              disabled={!ready || st.mode !== "space"}
+              onChange={(v: number) => send({ op: "set_feather", percent: v })}
+            />
+          </PanelSectionRow>
+        ) : null}
         <PanelSectionRow>
           <ToggleField
             label={st?.readability_label || "Readability"}
