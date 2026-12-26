@@ -223,6 +223,8 @@
   "For lying on one side: Recentre lines the picture up with your eyes, not the room's horizon.": "侧躺时用：回到正前方会让画面对齐你的眼睛，而不是房间的水平线。",
   "Hide the moving pointer": "隐藏会移动的指针",
   "With the screen in space, hides gamescope's own arrow, which moves with your head and is not where clicks land. Pocket XR's pointer stays.": "屏幕放在空间中时，隐藏 gamescope 自己的箭头：它随头部移动，也不在点击落下的位置。Pocket XR 的指针保留。",
+  "Feathered edges": "边缘羽化",
+  "Fades the screen to black at its edges. 0 % is off.": "让屏幕边缘渐变为黑色。0 % 为关闭。",
   "Picture brightness": "画面亮度",
   "Dims the whole picture on the glasses, for a dark room or a film. 100 % is the picture as it is.": "调暗眼镜中的整个画面，适合暗室或看电影。100 % 为原始画面。",
   "Menu button": "菜单键",

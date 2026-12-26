@@ -225,6 +225,8 @@
   "With the screen in space, hides gamescope's own arrow, which moves with your head and is not where clicks land. Pocket XR's pointer stays.": "Con lo schermo nello spazio, nasconde la freccia di gamescope, che si muove con la testa e non è dove arrivano i clic. Il puntatore di Pocket XR resta.",
   "Drift trim": "Correzione deriva",
   "If the screen creeps slowly sideways while you hold still, move this toward where it should be: left of 0 if it creeps right, right of 0 if it creeps left. Degrees a minute.": "Se lo schermo scivola lentamente di lato mentre stai fermo, sposta questo verso dove dovrebbe essere: a sinistra di 0 se scivola a destra, a destra di 0 se scivola a sinistra. Gradi al minuto.",
+  "Feathered edges": "Bordi sfumati",
+  "Fades the screen to black at its edges. 0 % is off.": "Sfuma lo schermo verso il nero ai bordi. 0 % è disattivato.",
   "Picture brightness": "Luminosità dell'immagine",
   "Dims the whole picture on the glasses, for a dark room or a film. 100 % is the picture as it is.": "Scurisce tutta l'immagine negli occhiali, per una stanza buia o un film. 100 % è l'immagine così com'è.",
   "Menu button": "Tasto menu",

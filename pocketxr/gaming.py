@@ -50,6 +50,7 @@ DEFAULTS = {"mode": "space", "size": 0.8, "curve": 0.0, "readability": False, "r
             "tap_sensitivity": 100,  # percent (taps.SENSITIVITY); 100 is the values a tester liked
             "drift_trim": 0.0,  # degrees a minute the screen turns left against a slow drift (fusion.set_trim)
             "recentre_roll": False,
+            "feather": 0,  # percent: Feathered edges, the screen fading to black at its edges (pxr_feather)
             "picture_brightness": 100,  # percent: the whole picture dimmed in the effect (pxr_mode.w), 0.7.21
             "glasses_button_jobs": {},  # {"1": "recentre", ...} over BUTTON_JOBS_DEFAULT, 0.7.21
             "hide_gamescope_pointer": True}  # Screen in space: gamescope's own arrow blanked (xpointer.py)  # Recentre includes head tilt: the head's roll too (fusion.recentre follow_roll)
@@ -60,6 +61,9 @@ SEND_HZ = 500  # how often the loop looks; updates go out as fast as gamescope t
 PREDICT_S = 0.020  # head prediction: gamescope's composite and the glasses' display
 GONE_GRACE_S = 12.0
 EDGE = 0.004  # the screen's soft edge, in screen widths
+# Feathered edges (a tester, Pierre Zammit, 25 Dec 2026: "a slider where far left is turned [off] and to the right
+# feathering is increased"): at 100 % each side fades over this share of the screen's width.
+FEATHER_MAX = 0.15
 VERSION_CHECK_S = 5.0  # how often the service looks for a new Pocket XR installed over it
 # 0.7.21 (a tester, Pierre Zammit, 28 Nov 2026: "If you ever think of a way to make the buttons usable"): while Pocket XR
 # has the XBX glasses their own buttons do nothing (hidimu.AIR_XBX), and they take no brightness commands. They do
@@ -80,6 +84,14 @@ def picture_brightness(v):
         v = 100.0
     lo, hi = PICTURE_BRIGHTNESS
     return int(max(lo, min(hi, round(v / 5.0) * 5)))
+
+
+def feather_percent(v):
+    """[v] percent as Feathered edges: 0 (off) to 100, on 5 % steps; anything else is off."""
+    try:
+        return int(max(0, min(100, round(float(v) / 5.0) * 5)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
 
 
 def button_jobs(settings):
@@ -248,6 +260,9 @@ class Gaming:
                                             "Off, turn this on and wait for the glasses to blink off and on (up to a "
                                             "few minutes), adjust them, turn this off, then pick a mode. Unplugging "
                                             "the glasses and plugging them back in is quicker."),
+            "feather": feather_percent(self.settings.get("feather", 0)),
+            "feather_label": i18n.tr("Feathered edges"),
+            "feather_line": i18n.tr("Fades the screen to black at its edges. 0 % is off."),
             "picture_brightness": picture_brightness(self.settings.get("picture_brightness", 100)),
             "picture_brightness_range": list(PICTURE_BRIGHTNESS),
             "picture_brightness_label": i18n.tr("Picture brightness"),
@@ -474,6 +489,15 @@ class Gaming:
                 self.settings["curve"] = curve_of(req.get("curve", 0.0))
                 save_settings(self.settings)
                 self.log(f"gaming: curve {self.settings['curve']:.2f} (Quick Access)")
+                if self.reshade is not None:
+                    try:
+                        self._send_mode()
+                    except OSError as e:
+                        self._lost_gamescope(e)
+            elif op == "set_feather":
+                self.settings["feather"] = feather_percent(req.get("percent", 0))
+                save_settings(self.settings)
+                self.log(f"gaming: feathered edges {self.settings['feather']} % (Quick Access)")
                 if self.reshade is not None:
                     try:
                         self._send_mode()
@@ -725,7 +749,9 @@ class Gaming:
     def _send_mode(self, r=None):
         dim = 1.0 - picture_brightness(self.settings.get("picture_brightness", 100)) / 100.0
         curve = curve_of(self.settings.get("curve", 0.0))
-        (r or self.reshade).set_floats("pxr_mode", (1.0 if self.space_on else 0.0, EDGE, curve, dim))
+        r = r or self.reshade
+        r.set_floats("pxr_mode", (1.0 if self.space_on else 0.0, EDGE, curve, dim))
+        r.set_floats("pxr_feather", (feather_percent(self.settings.get("feather", 0)) / 100.0 * FEATHER_MAX, 0.0, 0.0, 0.0))
 
     def _set_picture_brightness(self, percent, why):
         """Picture brightness (0.7.21): saved, sent to the effect at once, and the effect loaded just to dim if needed."""

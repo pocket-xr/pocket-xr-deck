@@ -223,6 +223,8 @@
   "For lying on one side: Recentre lines the picture up with your eyes, not the room's horizon.": "Чтобы лежать на боку: центрирование выравнивает картинку по глазам, а не по горизонту комнаты.",
   "Hide the moving pointer": "Скрыть движущийся указатель",
   "With the screen in space, hides gamescope's own arrow, which moves with your head and is not where clicks land. Pocket XR's pointer stays.": "Когда экран в пространстве, скрывает собственную стрелку gamescope, которая движется вместе с головой и не совпадает с местом щелчка. Указатель Pocket XR остаётся.",
+  "Feathered edges": "Мягкие края",
+  "Fades the screen to black at its edges. 0 % is off.": "Плавно затемняет края экрана до чёрного. 0 % — выключено.",
   "Picture brightness": "Яркость изображения",
   "Dims the whole picture on the glasses, for a dark room or a film. 100 % is the picture as it is.": "Затемняет всё изображение в очках, для тёмной комнаты или фильма. 100 % — изображение как есть.",
   "Menu button": "Кнопка меню",

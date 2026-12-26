@@ -225,6 +225,8 @@
   "With the screen in space, hides gamescope's own arrow, which moves with your head and is not where clicks land. Pocket XR's pointer stays.": "画面を空間に置いているとき、頭と一緒に動き、クリックする場所とずれる gamescope 自身の矢印を隠します。Pocket XR のポインターは残ります。",
   "Drift trim": "ドリフト補正",
   "If the screen creeps slowly sideways while you hold still, move this toward where it should be: left of 0 if it creeps right, right of 0 if it creeps left. Degrees a minute.": "じっとしているのに画面がゆっくり横へずれる場合は、これを本来の位置の方向へ動かしてください。右へずれるなら 0 より左、左へずれるなら 0 より右。単位は度/分。",
+  "Feathered edges": "縁のぼかし",
+  "Fades the screen to black at its edges. 0 % is off.": "画面の縁を黒へぼかします。0 % でオフです。",
   "Picture brightness": "映像の明るさ",
   "Dims the whole picture on the glasses, for a dark room or a film. 100 % is the picture as it is.": "グラスに映る映像全体を暗くします。暗い部屋や映画に。100 % は映像そのままです。",
   "Menu button": "メニューボタン",

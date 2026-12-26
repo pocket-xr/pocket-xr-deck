@@ -349,6 +349,8 @@ elif [ -d "$PLUGINS" ]; then
   echo "To add its Gaming Mode panel to Quick Access: in Gaming Mode, open Decky's settings and turn on Developer"
   echo "mode. Then under Developer, choose Install Plugin from URL and enter:"
   echo "  $PANEL_URL"
+  echo "Or download pocket-xr-decky.zip from that address first, choose Install Plugin from ZIP File under Developer and"
+  echo "pick the downloaded file."
 else
   echo "For its Gaming Mode panel in Quick Access, install Decky Loader (decky.xyz) and run this again."
 fi
