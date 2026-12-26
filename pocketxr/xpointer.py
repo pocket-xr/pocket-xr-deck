@@ -52,12 +52,13 @@ it. Not yet tried on a Deck.
 0.7.32 (the same tester, 26 Dec 2026, on 0.7.31, in Nested Desktop: "invisible up until I rotate it clockwise", when
 Plasma draws its own large cursor, then gone again): giving the cursors back did not. Run against a real KWin in its
 own X window (5.27 on Xvfb): with "hide 1" on before KWin starts, the X screen's root window and then KWin's window get
-the same blank cursor for the pointer device. The X server keeps the second one as "the same as the parent's"
-(for a window that has other attributes of its own, as KWin's does), and XIUndefineCursor on it then does nothing, so KWin's window stayed blank for good after "hide 0", or after this program
-ended (an update of Pocket XR, for one). KWin's own cursors never came through again, and the next look read the blank
-as the app hiding its cursor, so Pocket XR's pointer went too. Now each window is first given another blank, which the
-server keeps as the window's own, and that is taken away (_restore_devices). A blank left by a reader that was killed is
-known by its name (BLANK_NAME) and taken over. Not yet tried on a Deck.
+the same blank cursor for the pointer device. The X server keeps the second one as "the same as the parent's" (for a
+window that has other attributes of its own, as KWin's does), and XIUndefineCursor on it then does nothing, so KWin's
+window stayed blank for good after "hide 0", or after this program ended (an update of Pocket XR, for one). KWin's own
+cursors never came through again, and the next look read the blank as the app hiding its cursor, so Pocket XR's pointer
+went too. Now each window is first given another blank, which the server keeps as the window's own, and that is taken
+away (_restore_devices). A blank left by a reader that was killed is known by its name (BLANK_NAME) and taken over. Not
+yet tried on a Deck.
 
 This runs as its own process (python3 -m pocketxr.xpointer), because Xlib ends the whole program when its X server
 goes away (gamescope restarting), and prints one line each time something changes:
