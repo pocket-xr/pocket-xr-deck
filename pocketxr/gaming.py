@@ -62,8 +62,10 @@ PREDICT_S = 0.020  # head prediction: gamescope's composite and the glasses' dis
 GONE_GRACE_S = 12.0
 EDGE = 0.004  # the screen's soft edge, in screen widths
 # Feathered edges (a tester, Pierre Zammit, 25 Dec 2026: "a slider where far left is turned [off] and to the right
-# feathering is increased"): at 100 % each side fades over this share of the screen's width.
-FEATHER_MAX = 0.15
+# feathering is increased"): at 100 % each side fades over this share of the screen's width. 0.7.32: a tenth of
+# 0.7.31's 0.15, which was too strong (the same tester, 26 Dec 2026: "I'd use the current 10% as the new 100% and have
+# the rest for granularity").
+FEATHER_MAX = 0.015
 VERSION_CHECK_S = 5.0  # how often the service looks for a new Pocket XR installed over it
 # 0.7.21 (a tester, Pierre Zammit, 28 Nov 2026: "If you ever think of a way to make the buttons usable"): while Pocket XR
 # has the XBX glasses their own buttons do nothing (hidimu.AIR_XBX), and they take no brightness commands. They do
@@ -92,6 +94,13 @@ def feather_percent(v):
         return int(max(0, min(100, round(float(v) / 5.0) * 5)))
     except (TypeError, ValueError, OverflowError):
         return 0
+
+
+def feather_width(percent):
+    """How far in from each side the screen fades at [percent] of Feathered edges, in screen widths: 0 when off, then
+    from the thin soft edge the screen always has (EDGE) up to FEATHER_MAX, so the first steps show too."""
+    p = feather_percent(percent)
+    return EDGE + (FEATHER_MAX - EDGE) * p / 100.0 if p else 0.0
 
 
 def button_jobs(settings):
@@ -751,7 +760,7 @@ class Gaming:
         curve = curve_of(self.settings.get("curve", 0.0))
         r = r or self.reshade
         r.set_floats("pxr_mode", (1.0 if self.space_on else 0.0, EDGE, curve, dim))
-        r.set_floats("pxr_feather", (feather_percent(self.settings.get("feather", 0)) / 100.0 * FEATHER_MAX, 0.0, 0.0, 0.0))
+        r.set_floats("pxr_feather", (feather_width(self.settings.get("feather", 0)), 0.0, 0.0, 0.0))
 
     def _set_picture_brightness(self, percent, why):
         """Picture brightness (0.7.21): saved, sent to the effect at once, and the effect loaded just to dim if needed."""

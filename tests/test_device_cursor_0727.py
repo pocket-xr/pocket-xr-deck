@@ -61,6 +61,9 @@ class DeviceScreen(X.Screen):
             def XSync(self, dpy, discard):
                 pass
 
+            def XFreeCursor(self, dpy, cur):
+                pass
+
         self.x11 = X11()
 
     def cursor(self):
@@ -76,6 +79,9 @@ class DeviceScreen(X.Screen):
 
     def _blank(self):
         return 7
+
+    def _empty_cursor(self):
+        return 8  # 0.7.32: put on a window before its blank is taken away
 
 
 class DeviceCursor(unittest.TestCase):

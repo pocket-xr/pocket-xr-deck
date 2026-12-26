@@ -41,6 +41,13 @@ class FeatherTest(unittest.TestCase):
                         (float("nan"), 0), (float("inf"), 0)):
             self.assertEqual(gaming.feather_percent(v), want)
 
+    def test_full_is_the_old_ten_percent_and_every_step_fades_more(self):
+        self.assertAlmostEqual(gaming.feather_width(100), 0.15 * 0.10)
+        widths = [gaming.feather_width(p) for p in range(0, 101, 5)]
+        self.assertEqual(widths[0], 0.0)
+        self.assertGreater(widths[1], gaming.EDGE)
+        self.assertEqual(widths, sorted(set(widths)))
+
     def test_off_by_default_and_the_thin_edge_stays(self):
         self.g._send_mode()
         self.assertEqual(self.g.reshade.last("pxr_feather"), (0.0, 0.0, 0.0, 0.0))
@@ -48,7 +55,7 @@ class FeatherTest(unittest.TestCase):
 
     def test_the_slider_is_saved_and_reaches_the_effect(self):
         self.request({"op": "set_feather", "percent": 50})
-        self.assertAlmostEqual(self.g.reshade.last("pxr_feather")[0], gaming.FEATHER_MAX / 2)
+        self.assertAlmostEqual(self.g.reshade.last("pxr_feather")[0], (gaming.EDGE + gaming.FEATHER_MAX) / 2)
         self.assertEqual(gaming.load_settings()["feather"], 50)
         self.request({"op": "set_feather", "percent": 0})
         self.assertEqual(self.g.reshade.last("pxr_feather")[0], 0.0)
