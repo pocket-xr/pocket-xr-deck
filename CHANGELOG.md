@@ -1,5 +1,15 @@
 # Changes
 
+## 0.7.31 (26 Dec 2026)
+
+- **Feathered edges.** A new slider in Quick Access, for Screen in space, fades the screen to black at its edges. All the
+  way left is off, as it starts, and further right fades more. The pointer stays visible at the edges. Asked for by
+  Pierre Zammit.
+- **Adding the Quick Access panel from the zip.** The installer and README now also say how to download
+  `pocket-xr-decky.zip` and add it with Decky's Install Plugin from ZIP File. Suggested by Pierre Zammit.
+
+Checked by tests only. Not yet tried on a Steam Deck or with glasses.
+
 ## 0.7.30 (25 Dec 2026)
 
 - **Smoother PC screens at 60 Hz.** When this computer sends a PC screen to a phone, it waited a full frame after
