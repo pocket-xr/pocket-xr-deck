@@ -49,6 +49,16 @@ the empty cursor) and given back with XIUndefineCursor. Against Xvfb (6 Dec 2026
 "default" and "pointer" per device: 0.7.26 said the same "still shown" line and the cursor stayed; 0.7.27 blanked
 it. Not yet tried on a Deck.
 
+0.7.32 (the same tester, 26 Dec 2026, on 0.7.31, in Nested Desktop: "invisible up until I rotate it clockwise", when
+Plasma draws its own large cursor, then gone again): giving the cursors back did not. Run against a real KWin in its
+own X window (5.27 on Xvfb): with "hide 1" on before KWin starts, the X screen's root window and then KWin's window get
+the same blank cursor for the pointer device. The X server keeps the second one as "the same as the parent's"
+(for a window that has other attributes of its own, as KWin's does), and XIUndefineCursor on it then does nothing, so KWin's window stayed blank for good after "hide 0", or after this program
+ended (an update of Pocket XR, for one). KWin's own cursors never came through again, and the next look read the blank
+as the app hiding its cursor, so Pocket XR's pointer went too. Now each window is first given another blank, which the
+server keeps as the window's own, and that is taken away (_restore_devices). A blank left by a reader that was killed is
+known by its name (BLANK_NAME) and taken over. Not yet tried on a Deck.
+
 This runs as its own process (python3 -m pocketxr.xpointer), because Xlib ends the whole program when its X server
 goes away (gamescope restarting), and prints one line each time something changes:
 
@@ -114,6 +124,9 @@ PROBE_AGAIN_S = 15.0  # how soon a screen that did not answer is asked again
 # 0.7.15: the cursor names blanked and not yet given back, one "<display> <name>" a line (see the module's docstring).
 BLANKED = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "pocket-xr-deck",
                        "blanked-cursors")
+
+# 0.7.32: the name of the blank cursor put on windows, so one left by an earlier reader is known as ours, not the app's
+BLANK_NAME = "pocket-xr-blank"
 
 
 class _XColor(ctypes.Structure):
@@ -201,6 +214,8 @@ def _libs():
                                         ctypes.POINTER(_XColor), ctypes.c_uint, ctypes.c_uint]
     x11.XDefineCursor.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong]
     x11.XUndefineCursor.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x11.XFreeCursor.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x11.XFreePixmap.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
     x11.XFlush.argtypes = [ctypes.c_void_p]
     x11.XConnectionNumber.argtypes = [ctypes.c_void_p]
     x11.XPending.argtypes = [ctypes.c_void_p]
@@ -428,14 +443,15 @@ def quietly(call):
     return result, " ".join(dict.fromkeys(x.strip() for x in said.splitlines() if x.strip()))
 
 
-def cursor_decision(serial, visible, blank_serial, game_shown):
+def cursor_decision(serial, visible, blank_serial):
     """While gamescope's arrow is being hidden: (whether the app wants a cursor, whether to blank the window under the
     pointer now), from the X screen's cursor now (its serial, whether it has a visible pixel). Our own blank cursor
-    (blank_serial) says nothing new about the app; a visible one is the app's, to blank; an empty one not ours is the
-    app hiding its cursor."""
+    (blank_serial) is only ever put over a visible one, so the app wants a cursor there (0.7.32: until then it kept
+    what was last seen, so Pocket XR's pointer stayed hidden on coming back from a window that hides its cursor); a
+    visible one is the app's, to blank; an empty one not ours is the app hiding its cursor."""
     ours = serial in blank_serial if isinstance(blank_serial, (set, frozenset)) else serial == blank_serial
     if blank_serial is not None and ours:
-        return game_shown, False
+        return True, False
     if visible:
         return True, True
     return False, False
@@ -580,6 +596,11 @@ class Screen:
 
     def shown(self):
         c = self.cursor()
+        if c is not None and not c[1] and getattr(self, "cursor_name", "") == BLANK_NAME:
+            # 0.7.32: left by a reader that ended without giving it back (gamescope's arrow is not being hidden now)
+            self._take_over()
+            self.restore()
+            return True
         return True if c is None else c[1]
 
     # ---- hiding gamescope's own arrow (see the module's docstring) ----
@@ -603,7 +624,20 @@ class Screen:
             black = _XColor()
             self.blank = self.x11.XCreatePixmapCursor(self.dpy, bits, bits, ctypes.byref(black), ctypes.byref(black),
                                                       0, 0)
+            if getattr(self.xf, "by_name", False):
+                self.xf.XFixesSetCursorName(self.dpy, self.blank, BLANK_NAME.encode())
         return self.blank
+
+    def _take_over(self):
+        """0.7.32: the window under the pointer, blank from an earlier reader, is one of ours to give back (and the
+        root window, whose blank a window with none of its own shows)."""
+        if not hasattr(self, "blanked"):
+            self.blanked = set()
+        if not hasattr(self, "device_blanked"):
+            self.device_blanked = set()
+        wins = {self.under_pointer() or self.root, self.root}
+        self.blanked |= wins
+        self.device_blanked |= wins
 
     def hide_step(self):
         """One look while gamescope's arrow is hidden: blanks the window under the pointer when the app shows a cursor
@@ -622,7 +656,11 @@ class Screen:
         if not visible and blanked_by_name(getattr(self, "cursor_name", ""), getattr(self, "named", None)):
             serials = serials | {serial}
             self.blank_serials = serials
-        self.game_shown, blank_now = cursor_decision(serial, visible, serials or self.blank_serial, self.game_shown)
+        if not visible and serial not in serials and getattr(self, "cursor_name", "") == BLANK_NAME:
+            self._take_over()  # 0.7.32: from a reader that ended without giving it back
+            serials = serials | {serial}
+            self.blank_serials = serials
+        self.game_shown, blank_now = cursor_decision(serial, visible, serials or self.blank_serial)
         if blank_now:
             name = getattr(self, "cursor_name", "")
             if name:
@@ -710,9 +748,7 @@ class Screen:
         dev = getattr(self, "xi_dev", None)
         if getattr(self, "device_blanked", None):
             if _XI is not None and dev:
-                for win in list(self.device_blanked):
-                    _XI.XIUndefineCursor(self.dpy, dev, win)
-                self.x11.XSync(self.dpy, 0)
+                self._restore_devices(dev)
             self.device_blanked.clear()
         self.blank_serial = None
         self.blank_serials = set()
@@ -728,6 +764,26 @@ class Screen:
                 self.x11.XSync(self.dpy, 0)
             names.clear()
             note_blanked(self.name, ())
+
+
+    def _empty_cursor(self):
+        """A new cursor with nothing in it."""
+        bits = self.x11.XCreateBitmapFromData(self.dpy, self.root, b"\0", 1, 1)
+        black = _XColor()
+        cur = self.x11.XCreatePixmapCursor(self.dpy, bits, bits, ctypes.byref(black), ctypes.byref(black), 0, 0)
+        self.x11.XFreePixmap(self.dpy, bits)
+        return cur
+
+    def _restore_devices(self, dev):
+        """0.7.32: takes the per-device blanks away. A window given the same cursor as a window above it is kept by the
+        X server as "the parent's", and XIUndefineCursor then leaves it (dix/window.c, ChangeWindowDeviceCursor), so
+        each window gets another empty cursor first, which is its own and can be taken away."""
+        other = self._empty_cursor()
+        for win in list(self.device_blanked):
+            _XI.XIDefineCursor(self.dpy, dev, win, other)
+            _XI.XIUndefineCursor(self.dpy, dev, win)
+        self.x11.XFreeCursor(self.dpy, other)
+        self.x11.XSync(self.dpy, 0)
 
 
 def hide_all(screens, current):
@@ -824,6 +880,7 @@ def _main(out, argv, screens):
     app_display, app_win, area = None, 0, None
     in_wayland, said_wayland = False, False
     said_not_taken = set()
+    said_shown, said_shown_at = True, 0.0
     import faulthandler
     while True:
         # Each turn starts the watch again: only a turn stuck for STUCK_S prints its stack (to stdout, which
@@ -883,6 +940,11 @@ def _main(out, argv, screens):
             if now >= next_cursor:
                 next_cursor = now + (HIDE_CHECK_S if hide else CURSOR_CHECK_S)
                 shown = (hide_all(screens, s) if hide else s.shown()) and not in_wayland
+                if bool(shown) != said_shown and now - said_shown_at >= 10.0:
+                    # 0.7.32: for a log to say when Pocket XR's pointer is hidden with the app's (every 10 s at most)
+                    said_shown, said_shown_at = bool(shown), now
+                    print(f"the app's cursor on {s.name} is " + ("showing" if shown else "hidden, so Pocket XR's pointer "
+                          "is too"), flush=True)
                 for q in screens.values():
                     msg = getattr(q, "not_taken", None)
                     q.not_taken = None

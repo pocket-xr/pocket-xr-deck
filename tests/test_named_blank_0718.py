@@ -19,9 +19,9 @@ class NamedBlank(unittest.TestCase):
 
     def test_the_decision_keeps_the_pointer_for_our_named_blank(self):
         # serial 8: the app's "default" cursor, now empty by our name blanking; known as ours, the app still wants one
-        self.assertEqual(X.cursor_decision(8, False, {9, 8}, True), (True, False))
+        self.assertEqual(X.cursor_decision(8, False, {9, 8}), (True, False))
         # not known: read as the app hiding it (0.7.17's mistake for our own blank)
-        self.assertEqual(X.cursor_decision(8, False, {9}, True), (False, False))
+        self.assertEqual(X.cursor_decision(8, False, {9}), (False, False))
 
 
 if __name__ == "__main__":

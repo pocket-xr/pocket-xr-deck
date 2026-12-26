@@ -15,15 +15,15 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 class Decision(unittest.TestCase):
     def test_the_apps_visible_cursor_is_blanked(self):
-        self.assertEqual(X.cursor_decision(5, True, None, True), (True, True))
-        self.assertEqual(X.cursor_decision(5, True, 9, False), (True, True))  # the app set a new one: blank it again
+        self.assertEqual(X.cursor_decision(5, True, None), (True, True))
+        self.assertEqual(X.cursor_decision(5, True, 9), (True, True))  # the app set a new one: blank it again
 
     def test_our_blank_says_nothing_new(self):
-        self.assertEqual(X.cursor_decision(9, False, 9, True), (True, False))
-        self.assertEqual(X.cursor_decision(9, False, 9, False), (False, False))
+        # 0.7.32: only ever put over a visible cursor, so the app wants one, whatever another window showed before
+        self.assertEqual(X.cursor_decision(9, False, 9), (True, False))
 
     def test_the_app_hiding_its_cursor(self):
-        self.assertEqual(X.cursor_decision(7, False, 9, True), (False, False))  # an empty one not ours
+        self.assertEqual(X.cursor_decision(7, False, 9), (False, False))  # an empty one not ours
 
 
 class FakeScreen(X.Screen):

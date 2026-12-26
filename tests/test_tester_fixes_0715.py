@@ -20,8 +20,8 @@ class BlankedNames(unittest.TestCase):
         self.assertEqual(X.blanked_names(path), [(":0", "left_ptr")])
 
     def test_our_blanks_say_nothing_new(self):
-        self.assertEqual(X.cursor_decision(9, False, {8, 9}, True), (True, False))
-        self.assertEqual(X.cursor_decision(5, True, {8, 9}, True), (True, True))
+        self.assertEqual(X.cursor_decision(9, False, {8, 9}), (True, False))
+        self.assertEqual(X.cursor_decision(5, True, {8, 9}), (True, True))
 
 
 class ByName(unittest.TestCase):
